@@ -239,12 +239,12 @@ button {
 }
 
 /* ===== PAGE SECTIONS ===== */
-[data-page] {
+section[data-page] {
   display: none;
   padding-top: 60px;
 }
 
-[data-page].active {
+section[data-page].active {
   display: block;
 }
 

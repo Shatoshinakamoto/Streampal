@@ -51,8 +51,8 @@ async function tmdbFetch(endpoint, params) {
 // ===== SPA ROUTER =====
 
 function navigate(page, data) {
-  document.querySelectorAll('[data-page]').forEach(function(el) { el.classList.remove('active'); });
-  var target = document.querySelector('[data-page="' + page + '"]');
+  document.querySelectorAll('section[data-page]').forEach(function(el) { el.classList.remove('active'); });
+  var target = document.querySelector('section[data-page="' + page + '"]');
   if (target) target.classList.add('active');
 
   document.querySelectorAll('.nav-link').forEach(function(link) {
@@ -73,7 +73,7 @@ function navigate(page, data) {
 // ===== HOME PAGE =====
 
 async function loadHome() {
-  var page = document.querySelector('[data-page="home"]');
+  var page = document.querySelector('section[data-page="home"]');
   page.dataset.loaded = 'true';
   showLoading(true);
 
@@ -168,7 +168,7 @@ function initScrollButtons() {
 // ===== MOVIES PAGE =====
 
 async function loadMovies(reset) {
-  var page = document.querySelector('[data-page="movies"]');
+  var page = document.querySelector('section[data-page="movies"]');
   if (reset) {
     moviePage = 1;
     document.getElementById('movies-grid').innerHTML = '';
@@ -200,7 +200,7 @@ async function loadMovies(reset) {
 // ===== SHOWS PAGE =====
 
 async function loadShows(reset) {
-  var page = document.querySelector('[data-page="shows"]');
+  var page = document.querySelector('section[data-page="shows"]');
   if (reset) {
     showPage = 1;
     document.getElementById('shows-grid').innerHTML = '';
