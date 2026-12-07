@@ -749,83 +749,28 @@ section[data-page].active {
   background: #000;
 }
 
-#p2p-player {
-  position: relative;
+#p2p-player-overlay {
+  display: none;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 8px;
-  background: #000;
-  overflow: hidden;
-}
-
-#p2p-video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: #000;
-}
-
-#p2p-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
+  background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+  border: 1px solid #30363d;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.7);
-  transition: opacity 0.3s;
-  pointer-events: none;
+  text-align: center;
 }
 
-#p2p-overlay.connected {
-  opacity: 0;
-}
-
-#p2p-status {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  color: #fff;
-}
-
-#p2p-status-text {
-  font-size: 0.95rem;
-  color: #ccc;
-}
-
-.p2p-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(124, 58, 237, 0.3);
-  border-top-color: #7c3aed;
-  border-radius: 50%;
-  animation: p2p-spin 0.8s linear infinite;
-}
-
-@keyframes p2p-spin {
-  to { transform: rotate(360deg); }
-}
-
-#p2p-info {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  display: flex;
-  gap: 1rem;
-  font-size: 0.75rem;
-  color: rgba(255, 255, 255, 0.7);
-  background: rgba(0, 0, 0, 0.6);
-  padding: 4px 10px;
-  border-radius: 4px;
-}
-
-#p2p-info:not(.hidden) {
-  display: flex;
-}
+.p2p-overlay-content { padding: 2rem; }
+.p2p-icon { font-size: 3rem; margin-bottom: 0.5rem; }
+.p2p-overlay-content h3 { color: #e6edf3; margin: 0 0 0.5rem; }
+.p2p-title { color: #8b949e; font-size: 0.9rem; margin: 0 0 1rem; }
+.p2p-status { margin-bottom: 1rem; font-size: 0.85rem; }
+.p2p-status.online { color: #3fb950; }
+.p2p-status.offline { color: #8b949e; }
+.p2p-info { color: #8b949e; font-size: 0.85rem; margin: 0 0 1.5rem; line-height: 1.5; }
+.p2p-stats { color: #58a6ff; }
+.p2p-connect-btn, .p2p-disconnect-btn { min-width: 180px; }
 
 #watch-controls {
   max-width: 1200px;
