@@ -1,5 +1,5 @@
 let Autohide = false;
-var server = 3;
+var server = 1;
 const TMDB_TOKEN = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA';
 function tmdbHeaders() {
   return { 'accept': 'application/json', 'authorization': TMDB_TOKEN };
@@ -11,12 +11,6 @@ var imdbId;
 var namee;
 var Id;
 var objlist = [];
-var adServersList = [];
-var AdServersInfo = {
-  'id': null,
-  'ep': null,
-  'season': null,
-}
 var Bookmarks = [];
 var BookmarksJson;
 
@@ -763,72 +757,20 @@ function updateMovieContainer() {
     id = cookieValue;
     //updateMovieAdServers(id);
     updateHistory(id, "movie", null, null);
+    var player = document.getElementById("watchMoviePlayer");
+    player.removeAttribute('sandbox');
     if (server === 1) {
-      fetch(`https://api.themoviedb.org/3/movie/${id}/external_ids`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          console.log(data);
-          //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-          document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-          document.getElementById("watchMoviePlayer").setAttribute('src', `https://dbgo.fun/imdb.php?id=${data.imdb_id}`);
-        }).catch(e => {
-        });
+      player.setAttribute('src', `https://vidsrc.sh/embed/movie/${id}`);
     }
     if (server === 2) {
-      document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-      document.getElementById("watchMoviePlayer").setAttribute('src', 'https://databasegdriveplayer.xyz/player.php?tmdb=' +id+'/');//13612
+      player.setAttribute('src', `https://vidcore.net/movie/${id}`);
     }
     if (server === 3) {
-      document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-      //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-      document.getElementById("watchMoviePlayer").setAttribute('src', 'https://vsembed.ru/embed/'+id+'/');//13612
+      player.setAttribute('src', `https://vidsrcapi.com/embed/movie/${id}`);
     }
-
     if (server === 4) {
-      //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-      document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-      document.getElementById("watchMoviePlayer").setAttribute('src', `https://www.2embed.org/embed/tmdb/movie?id=${id}/`);//13612
+      player.setAttribute('src', `https://chromiumsrc.pages.dev/embed?movie=${id}`);
     }
-
-    if (server === 5) {
-      try {
-        document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-        fetch(`https://api.themoviedb.org/3/movie/${id}/external_ids`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            console.log(data);
-            document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-            //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-            document.getElementById("watchMoviePlayer").setAttribute('src', `https://gomo.to/movie/${data.imdb_id}/`);
-          }).catch(e => {
-          });
-      } catch (e) { //console.log(e); }
-      }
-    }
-
-      if (server === 6) {
-        try {
-          console.log('updating to server 6',server);
-          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-          document.getElementById("watchMoviePlayer").setAttribute('src', 'https://superembed.streampal.repl.co/?video_id='+id+'&tmdb=1');
-          //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-          /*var Loc = (server - 6);
-          if (adServersList[Loc].server === "doodstream" || adServersList[Loc].server === "streamsb" || adServersList[Loc].server === "highload" || adServersList[Loc].server === "fembed" || adServersList[Loc].server === "vidcloud" || adServersList[Loc].server === "mixdrop") {
-            document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
-          } else { document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"); }*/
-          //document.getElementById("watchMoviePlayer").setAttribute('src', adServersList[Loc].url);
-        } catch (e) { return; }
-      }
   }
 }
 
@@ -965,20 +907,6 @@ function getepisodes(n) {
   }*/
 }
 
-function getTvExternalIds(id) {
-
-  fetch(`https://api.themoviedb.org/3/tv/${id}/external_ids`, {
-    method: 'GET',
-    headers: {
-      'authorization': TMDB_TOKEN,
-      'content-type': 'application/json;charset=utf-8'
-    }
-  }).then((response) => response.json())
-    .then((data) => {
-      return data.imdb_id;
-    }).catch(e => {
-    });
-}
 
 function updateTvPlayer(season, episode) {
   const d = new Date();
@@ -1031,59 +959,19 @@ function updateTvPlayer(season, episode) {
   updateHistory(id, "tv", season, episode);
   //updateTvAdServers(id, season, episode);
   //updateHistory(id, season, episode);
+  var tvPlayer = document.getElementById("watchTvPlayer");
+  tvPlayer.removeAttribute('sandbox');
   if (server === 1) {
-    fetch(`https://api.themoviedb.org/3/tv/${id}/external_ids`, {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-        document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-        document.getElementById("watchTvPlayer").setAttribute('src', `https://dbgo.fun/tv-imdb.php?id=${data.imdb_id}&s=${season}`);
-      }).catch(e => {
-      });
+    tvPlayer.setAttribute('src', `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`);
   }
   if (server === 2) {
-    document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-    document.getElementById("watchTvPlayer").setAttribute('src', `https://databasegdriveplayer.xyz/player.php?type=series&tmdb=${id}&season=${season}&episode=${episode}`);
+    tvPlayer.setAttribute('src', `https://vidcore.net/tv/${id}/${season}/${episode}`);
   }
   if (server === 3) {
-    //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-    document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-    document.getElementById("watchTvPlayer").setAttribute('src', `https://vsembed.ru/embed/${id}/${season}-${episode}/`);
+    tvPlayer.setAttribute('src', `https://vidsrcapi.com/embed/tv/${id}/${season}/${episode}`);
   }
-
   if (server === 4) {
-    document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-    //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-same-origin allow-scripts allow-top-navigation");
-    document.getElementById("watchTvPlayer").setAttribute('src', `https://www.2embed.org/embed/tmdb/tv?id=${id}&s=${season}&e=${episode}`);
-  }//https://www.2embed.to/embed/tmdb/tv?id=76479&s=1&e=1
-
-  if (server === 5) {
-    try {
-      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-      if (season < 10) { season = "0" + season; }
-      if (episode < 10) { episode = "0" + episode; }
-      document.getElementById("watchTvPlayer").setAttribute('src', `https://gomo.to/show/${namee.replaceAll(" ", "-")}/${season}-${episode}`);
-    } catch (e) { return; }
-  }
-
-  if (server === 6) {
-    try {
-      //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-      //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-same-origin allow-scripts allow-top-navigation");
-      document.getElementById("watchTvPlayer").setAttribute('src', `https://superembed.streampal.repl.co/?video_id=${id}&tmdb=1&s=${season}&e=${episode}`);
-      document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
-      //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-      /*var Loc = (server - 6);
-      if (adServersList[Loc].server === "doodstream" || adServersList[Loc].server === "streamsb" || adServersList[Loc].server === "highload" || adServersList[Loc].server === "fembed" || adServersList[Loc].server === "vidcloud" || adServersList[Loc].server === "mixdrop") {
-        document.getElementById("watchTvPlayer").removeAttribute('sandbox');
-        else { document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"); }*/
-      //document.getElementById("watchTvPlayer").setAttribute('src', adServersList[Loc].url);
-    } catch (e) { return; }
+    tvPlayer.setAttribute('src', `https://chromiumsrc.pages.dev/embed?tv=${id}&s=${season}&e=${episode}`);
   }
 }
 
@@ -2646,105 +2534,3 @@ function submitReport() {
   }
 }
 
-// === Moderation Panel ===
-function openModPanel() {
-  var panel = document.getElementById('modPanel');
-  if (panel) {
-    panel.style.display = 'block';
-    loadModReports();
-    loadBannedProviders();
-  }
-}
-
-function closeModPanel() {
-  var panel = document.getElementById('modPanel');
-  if (panel) panel.style.display = 'none';
-}
-
-function loadModReports() {
-  var reports = JSON.parse(localStorage.getItem('streampal_reports') || '[]');
-  var container = document.getElementById('modReportsList');
-  if (!container) return;
-  if (reports.length === 0) {
-    container.innerHTML = '<p style="color:#aaa;text-align:center;">No reports to review.</p>';
-    return;
-  }
-  container.innerHTML = '';
-  reports.forEach(function(report, index) {
-    var div = document.createElement('div');
-    div.style.cssText = 'background:#2a2b35;border-radius:8px;padding:12px;margin-bottom:8px;';
-    var statusColor = report.status === 'pending' ? '#f0ad4e' : report.status === 'resolved' ? '#5cb85c' : '#d9534f';
-    div.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-      '<span style="color:#fff;font-weight:bold;">Report #' + report.id + '</span>' +
-      '<span style="color:' + statusColor + ';text-transform:uppercase;font-size:12px;">' + report.status + '</span>' +
-      '</div>' +
-      '<p style="color:#ccc;margin:4px 0;">Reason: ' + report.reason + '</p>' +
-      (report.details ? '<p style="color:#aaa;margin:4px 0;">Details: ' + report.details + '</p>' : '') +
-      '<p style="color:#888;margin:4px 0;font-size:11px;">Content: ' + report.contentType + ' #' + report.contentId + ' | Server: ' + report.server + '</p>' +
-      '<p style="color:#888;margin:4px 0;font-size:11px;">' + new Date(report.timestamp).toLocaleString() + '</p>' +
-      (report.status === 'pending' ? '<div style="margin-top:8px;">' +
-        '<button onclick="resolveReport(' + index + ')" style="background:#5cb85c;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;margin-right:8px;">Resolve</button>' +
-        '<button onclick="dismissReport(' + index + ')" style="background:#d9534f;color:#fff;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;">Dismiss</button>' +
-      '</div>' : '');
-    container.appendChild(div);
-  });
-}
-
-function resolveReport(index) {
-  var reports = JSON.parse(localStorage.getItem('streampal_reports') || '[]');
-  if (reports[index]) {
-    reports[index].status = 'resolved';
-    localStorage.setItem('streampal_reports', JSON.stringify(reports));
-    loadModReports();
-  }
-}
-
-function dismissReport(index) {
-  var reports = JSON.parse(localStorage.getItem('streampal_reports') || '[]');
-  if (reports[index]) {
-    reports[index].status = 'dismissed';
-    localStorage.setItem('streampal_reports', JSON.stringify(reports));
-    loadModReports();
-  }
-}
-
-function loadBannedProviders() {
-  var banned = JSON.parse(localStorage.getItem('streampal_banned_providers') || '[]');
-  var container = document.getElementById('modBannedList');
-  if (!container) return;
-  if (banned.length === 0) {
-    container.innerHTML = '<p style="color:#aaa;text-align:center;">No banned providers.</p>';
-    return;
-  }
-  container.innerHTML = '';
-  banned.forEach(function(provider, index) {
-    var div = document.createElement('div');
-    div.style.cssText = 'background:#2a2b35;border-radius:8px;padding:10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;';
-    div.innerHTML = '<span style="color:#fff;">' + provider.name + ' <span style="color:#888;font-size:11px;">(' + provider.reason + ')</span></span>' +
-      '<button onclick="unbanProvider(' + index + ')" style="background:#5cb85c;color:#fff;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:12px;">Unban</button>';
-    container.appendChild(div);
-  });
-}
-
-function banProvider() {
-  var nameInput = document.getElementById('banProviderName');
-  var reasonInput = document.getElementById('banProviderReason');
-  if (!nameInput || !nameInput.value.trim()) return;
-  var banned = JSON.parse(localStorage.getItem('streampal_banned_providers') || '[]');
-  banned.push({
-    name: nameInput.value.trim(),
-    reason: reasonInput ? reasonInput.value.trim() : '',
-    timestamp: new Date().toISOString()
-  });
-  localStorage.setItem('streampal_banned_providers', JSON.stringify(banned));
-  nameInput.value = '';
-  if (reasonInput) reasonInput.value = '';
-  loadBannedProviders();
-}
-
-function unbanProvider(index) {
-  var banned = JSON.parse(localStorage.getItem('streampal_banned_providers') || '[]');
-  banned.splice(index, 1);
-  localStorage.setItem('streampal_banned_providers', JSON.stringify(banned));
-  loadBannedProviders();
-}
