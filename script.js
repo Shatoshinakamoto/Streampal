@@ -87,6 +87,10 @@ function navigate(page, data) {
     link.classList.toggle('active', link.dataset.page === page);
   });
 
+  if (currentPage === 'watch' && page !== 'watch') {
+    stopTimestampTracking();
+  }
+
   currentPage = page;
   window.scrollTo(0, 0);
 
@@ -107,7 +111,7 @@ function navigate(page, data) {
   if (page === 'faq') initFaq();
   if (page === 'dblockbuster') initDBlockbuster();
   if (page === 'detail') loadDetail(data.id, data.type);
-  if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode);
+  if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp);
 
   updateContinueWatching();
 }
@@ -424,14 +428,42 @@ async function loadDetail(id, type) {
 
 // ===== WATCH PAGE =====
 
-async function loadWatch(id, type, season, episode) {
+async function loadWatch(id, type, season, episode, resumeTimestamp) {
+  var savedState = getWatchState(id, type);
+
+  if (type === 'tv' && savedState && !season) {
+    season = savedState.season || 1;
+    episode = savedState.episode || 1;
+  }
   season = season || 1;
   episode = episode || 1;
+
+  if (savedState && savedState.server !== undefined && savedState.server !== currentServer) {
+    currentServer = savedState.server;
+    localStorage.setItem('preferred-server', currentServer);
+    updateSettingsRadio();
+  }
+
+  if (resumeTimestamp === undefined && savedState && savedState.timestamp > 0 && isAutoContinueEnabled()) {
+    resumeTimestamp = savedState.timestamp;
+  }
+
   showLoading(true);
+  stopTimestampTracking();
 
   try {
     var player = document.getElementById('video-player');
     updatePlayerSrc(player, id, type, season, episode);
+
+    if (resumeTimestamp > 0 && isAutoContinueEnabled()) {
+      var p2pVideo = document.getElementById('p2p-video');
+      if (p2pVideo && SERVERS[currentServer] && SERVERS[currentServer].p2p) {
+        p2pVideo.addEventListener('loadedmetadata', function onMeta() {
+          p2pVideo.removeEventListener('loadedmetadata', onMeta);
+          p2pVideo.currentTime = resumeTimestamp;
+        });
+      }
+    }
 
     // Server buttons
     var serverContainer = document.getElementById('server-selector');
@@ -444,10 +476,12 @@ async function loadWatch(id, type, season, episode) {
       btn.onclick = function() {
         currentServer = i;
         localStorage.setItem('preferred-server', i);
+        saveWatchState(id, type, { server: i, serverName: s.name });
         serverContainer.querySelectorAll('.server-btn').forEach(function(b) { b.classList.remove('active'); });
         btn.classList.add('active');
         updatePlayerSrc(player, id, type, season, episode);
         updateSettingsRadio();
+        startTimestampTracking(id, type);
       };
       btnContainer.appendChild(btn);
     });
@@ -475,6 +509,7 @@ async function loadWatch(id, type, season, episode) {
           btn.onclick = function() {
             seasonBtns.querySelectorAll('.season-btn').forEach(function(b) { b.classList.remove('active'); });
             btn.classList.add('active');
+            saveWatchState(id, type, { season: sNum, episode: 1, timestamp: 0 });
             loadEpisodes(id, sNum, episodeContainer, player);
           };
           seasonBtns.appendChild(btn);
@@ -495,6 +530,15 @@ async function loadWatch(id, type, season, episode) {
       posterPath = window._currentDetail.details.poster_path || '';
     }
     addToHistory(id, type, title, posterPath);
+
+    saveWatchState(id, type, {
+      server: currentServer,
+      serverName: SERVERS[currentServer].name,
+      season: type === 'tv' ? parseInt(season) : undefined,
+      episode: type === 'tv' ? parseInt(episode) : undefined
+    });
+
+    startTimestampTracking(id, type);
 
     setCookie('watchId', id);
     setCookie('watchType', type);
@@ -533,6 +577,8 @@ async function loadEpisodes(id, season, container, player) {
         btnContainer.querySelectorAll('.episode-btn').forEach(function(b) { b.classList.remove('active'); });
         btn.classList.add('active');
         updatePlayerSrc(player, id, 'tv', season, ep.episode_number);
+        saveWatchState(id, 'tv', { season: parseInt(season), episode: ep.episode_number, timestamp: 0 });
+        startTimestampTracking(id, 'tv');
         setCookie('season', season);
         setCookie('episode', ep.episode_number);
       };
@@ -1081,6 +1127,97 @@ function populateFilters() {
   });
 }
 
+// ===== WATCH STATE PERSISTENCE =====
+
+function getWatchStates() {
+  try { return JSON.parse(localStorage.getItem('streampal-watch-states') || '{}'); } catch (e) { return {}; }
+}
+
+function saveWatchStates(states) {
+  localStorage.setItem('streampal-watch-states', JSON.stringify(states));
+}
+
+function getWatchStateKey(id, type) {
+  return type + ':' + id;
+}
+
+function saveWatchState(id, type, updates) {
+  var states = getWatchStates();
+  var key = getWatchStateKey(id, type);
+  var existing = states[key] || {};
+  states[key] = Object.assign(existing, updates, { updatedAt: Date.now() });
+  var keys = Object.keys(states);
+  if (keys.length > 100) {
+    keys.sort(function(a, b) { return (states[a].updatedAt || 0) - (states[b].updatedAt || 0); });
+    keys.slice(0, keys.length - 100).forEach(function(k) { delete states[k]; });
+  }
+  saveWatchStates(states);
+}
+
+function getWatchState(id, type) {
+  return getWatchStates()[getWatchStateKey(id, type)] || null;
+}
+
+function isAutoContinueEnabled() {
+  return localStorage.getItem('streampal-auto-continue') !== 'false';
+}
+
+function setAutoContinue(enabled) {
+  localStorage.setItem('streampal-auto-continue', enabled ? 'true' : 'false');
+}
+
+var _timestampTracker = { timer: null, watchId: null, watchType: null, startTime: 0, startTimestamp: 0 };
+
+function startTimestampTracking(id, type) {
+  stopTimestampTracking();
+  var state = getWatchState(id, type);
+  _timestampTracker.watchId = id;
+  _timestampTracker.watchType = type;
+  _timestampTracker.startTime = Date.now();
+  _timestampTracker.startTimestamp = (state && state.timestamp) || 0;
+  _timestampTracker.timer = setInterval(function() {
+    var p2pVideo = document.getElementById('p2p-video');
+    if (p2pVideo && !p2pVideo.paused && p2pVideo.currentTime > 0) {
+      saveWatchState(id, type, { timestamp: Math.floor(p2pVideo.currentTime), duration: Math.floor(p2pVideo.duration || 0) });
+    } else {
+      var elapsed = Math.floor((Date.now() - _timestampTracker.startTime) / 1000);
+      saveWatchState(id, type, { timestamp: _timestampTracker.startTimestamp + elapsed });
+    }
+  }, 10000);
+}
+
+function stopTimestampTracking() {
+  if (_timestampTracker.timer) {
+    clearInterval(_timestampTracker.timer);
+    _timestampTracker.timer = null;
+  }
+  if (_timestampTracker.watchId) {
+    var p2pVideo = document.getElementById('p2p-video');
+    if (p2pVideo && p2pVideo.currentTime > 0) {
+      saveWatchState(_timestampTracker.watchId, _timestampTracker.watchType, {
+        timestamp: Math.floor(p2pVideo.currentTime),
+        duration: Math.floor(p2pVideo.duration || 0)
+      });
+    } else {
+      var elapsed = Math.floor((Date.now() - _timestampTracker.startTime) / 1000);
+      saveWatchState(_timestampTracker.watchId, _timestampTracker.watchType, {
+        timestamp: _timestampTracker.startTimestamp + elapsed
+      });
+    }
+  }
+  _timestampTracker.watchId = null;
+  _timestampTracker.watchType = null;
+}
+
+function formatTimestamp(seconds) {
+  if (!seconds || seconds < 0) return '';
+  var h = Math.floor(seconds / 3600);
+  var m = Math.floor((seconds % 3600) / 60);
+  var s = seconds % 60;
+  if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+
 // ===== CONTINUE WATCHING =====
 
 function updateContinueWatching() {
@@ -1096,7 +1233,25 @@ function updateContinueWatching() {
   try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
   var entry = history.find(function(h) { return h.id == watchId && h.type === watchType; });
   var titleEl = document.getElementById('cw-title');
-  titleEl.textContent = entry ? entry.title : (watchType === 'tv' ? 'TV Show' : 'Movie');
+  var title = entry ? entry.title : (watchType === 'tv' ? 'TV Show' : 'Movie');
+
+  var state = getWatchState(watchId, watchType);
+  var subtitle = '';
+  if (state) {
+    if (watchType === 'tv' && state.season && state.episode) {
+      subtitle = 'S' + state.season + ' E' + state.episode;
+    }
+    if (state.timestamp > 0) {
+      subtitle += (subtitle ? ' · ' : '') + formatTimestamp(state.timestamp);
+    }
+    if (state.serverName) {
+      subtitle += (subtitle ? ' · ' : '') + state.serverName;
+    }
+  }
+
+  titleEl.textContent = title;
+  var subtitleEl = document.getElementById('cw-subtitle');
+  if (subtitleEl) subtitleEl.textContent = subtitle;
   bar.classList.remove('hidden');
 }
 
@@ -1104,11 +1259,28 @@ function resumeWatching() {
   var watchId = getCookie('watchId');
   var watchType = getCookie('watchType');
   if (!watchId) return;
+
+  var state = getWatchState(watchId, watchType);
   var data = { id: parseInt(watchId), type: watchType };
-  if (watchType === 'tv') {
-    data.season = parseInt(getCookie('season')) || 1;
-    data.episode = parseInt(getCookie('episode')) || 1;
+
+  if (state) {
+    if (state.server !== undefined) {
+      currentServer = state.server;
+      localStorage.setItem('preferred-server', currentServer);
+      updateSettingsRadio();
+    }
+    if (watchType === 'tv') {
+      data.season = state.season || parseInt(getCookie('season')) || 1;
+      data.episode = state.episode || parseInt(getCookie('episode')) || 1;
+    }
+    data.resumeTimestamp = state.timestamp || 0;
+  } else {
+    if (watchType === 'tv') {
+      data.season = parseInt(getCookie('season')) || 1;
+      data.episode = parseInt(getCookie('episode')) || 1;
+    }
   }
+
   navigate('watch', data);
 }
 
@@ -1341,6 +1513,23 @@ document.addEventListener('DOMContentLoaded', function() {
       currentServer = parseInt(this.value);
       localStorage.setItem('preferred-server', currentServer);
     });
+  });
+
+  // Auto-continue toggle
+  var acToggle = document.getElementById('auto-continue-toggle');
+  if (acToggle) {
+    acToggle.checked = isAutoContinueEnabled();
+    acToggle.addEventListener('change', function() {
+      setAutoContinue(this.checked);
+    });
+  }
+
+  // Save timestamp on page unload
+  window.addEventListener('beforeunload', function() {
+    stopTimestampTracking();
+  });
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) stopTimestampTracking();
   });
 
   // Nav links

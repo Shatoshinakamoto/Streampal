@@ -57,6 +57,15 @@
         <label><input type="radio" name="server-select" value="7"> DBlockbuster STUN</label>
         <label><input type="radio" name="server-select" value="8"> DBlockbuster TURN</label>
       </div>
+      <div class="settings-divider"></div>
+      <h3>Playback</h3>
+      <div class="settings-toggle">
+        <label class="toggle-label">
+          <input type="checkbox" id="auto-continue-toggle" checked>
+          <span class="toggle-slider"></span>
+          Auto-continue where you left off
+        </label>
+      </div>
     </div>
   </nav>
 
@@ -545,6 +554,7 @@
     <div class="cw-content">
       <span class="cw-label">Continue Watching</span>
       <span id="cw-title" class="cw-title"></span>
+      <span id="cw-subtitle" class="cw-subtitle"></span>
       <button id="cw-resume-btn" class="btn-play cw-btn">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
         Resume
