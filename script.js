@@ -96,6 +96,7 @@ window.onload = async function() {
   await timer(1000);
   bookmarkInit();
   bookmarkUpdate();
+  loadGenreChannels();
 
   if (document.cookie.split('; ').find((row) => row.startsWith('name='))?.split('=')[1]) {
     namee = document.cookie.split('; ').find((row) => row.startsWith('name='))?.split('=')[1];
@@ -3085,5 +3086,85 @@ function searchDblockbusterContent(query, type) {
   if (searchInput) {
     searchInput.value = query;
     search(query);
+  }
+}
+
+// === Genre Channels ===
+const GENRE_MAP = {
+  28: 'action', 35: 'comedy', 18: 'drama', 27: 'horror',
+  878: 'scifi', 16: 'animation', 99: 'documentary', 10749: 'romance'
+};
+
+function loadGenreChannels() {
+  Object.entries(GENRE_MAP).forEach(function([genreId, name]) {
+    var listEl = document.getElementById('genre-' + name + '-list');
+    if (!listEl) return;
+    fetch('https://api.themoviedb.org/3/discover/movie?with_genres=' + genreId + '&sort_by=popularity.desc&page=1', {
+      method: 'GET',
+      headers: {
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+        'content-type': 'application/json;charset=utf-8'
+      }
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      listEl.innerHTML = '';
+      (data.results || []).slice(0, 12).forEach(function(movie) {
+        var poster = movie.poster_path
+          ? 'https://image.tmdb.org/t/p/w300' + movie.poster_path
+          : '';
+        if (!poster) return;
+        var li = document.createElement('li');
+        li.className = 'card';
+        li.setAttribute('data-id', movie.id);
+        li.setAttribute('data-type', 'movie');
+        li.onclick = function() { cardclicked(movie.id, movie.title, 'movie'); };
+        li.innerHTML = '<img src="' + poster + '" alt="' + (movie.title || '').replace(/"/g, '&quot;') + '" loading="lazy"><p>' + (movie.title || '') + '</p>';
+        listEl.appendChild(li);
+      });
+    })
+    .catch(function() {});
+  });
+}
+
+// === Report System ===
+function reportContent() {
+  var modal = document.getElementById('reportModal');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeReportModal() {
+  var modal = document.getElementById('reportModal');
+  if (modal) modal.style.display = 'none';
+  var sel = document.getElementById('reportReason');
+  if (sel) sel.value = '';
+  var txt = document.getElementById('reportDetails');
+  if (txt) txt.value = '';
+}
+
+function submitReport() {
+  var reason = document.getElementById('reportReason');
+  var details = document.getElementById('reportDetails');
+  if (!reason || !reason.value) {
+    console.log('Report requires a reason');
+    return;
+  }
+  var reports = JSON.parse(localStorage.getItem('streampal_reports') || '[]');
+  reports.push({
+    id: Date.now(),
+    contentId: document.cookie.split('; ').find(function(row) { return row.startsWith('watchId='); })?.split('=')[1] || '',
+    contentType: document.cookie.split('; ').find(function(row) { return row.startsWith('watchType='); })?.split('=')[1] || '',
+    server: server.toString(),
+    reason: reason.value,
+    details: details ? details.value : '',
+    timestamp: new Date().toISOString(),
+    status: 'pending'
+  });
+  localStorage.setItem('streampal_reports', JSON.stringify(reports));
+  closeReportModal();
+  var btn = document.getElementById('reportButton');
+  if (btn) {
+    btn.style.opacity = '0.5';
+    setTimeout(function() { btn.style.opacity = '1'; }, 2000);
   }
 }

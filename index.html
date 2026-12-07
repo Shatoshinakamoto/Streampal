@@ -189,6 +189,82 @@
     <label class="tagSelector" for="tabchannels" id="tabchannelslabel"><b>Channels</b></label>
     <div class="tab">
       <h2 class="mainTitle">Channels</h2>
+      <div class="tabcontainer" id="ChannelsListContainer">
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv2">
+            <h3 class="cardContainerh3">Action</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-action-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv02">
+            <h3 class="cardContainerh3">Comedy</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-comedy-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv2">
+            <h3 class="cardContainerh3">Drama</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-drama-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv02">
+            <h3 class="cardContainerh3">Horror</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-horror-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv2">
+            <h3 class="cardContainerh3">Sci-Fi</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-scifi-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv02">
+            <h3 class="cardContainerh3">Animation</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-animation-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv2">
+            <h3 class="cardContainerh3">Documentary</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-documentary-list" class="cards"></ul>
+          </div>
+        </div>
+
+        <div class="cardContainerDiv1">
+          <div class="cardContainerDiv02">
+            <h3 class="cardContainerh3">Romance</h3>
+          </div>
+          <div class="containerofCards">
+            <ul id="genre-romance-list" class="cards"></ul>
+          </div>
+        </div>
+
+      </div>
+
       <section>
         <h2 class="mainTitleseasons">Recommended</h2>
         <ul id="listofrecommended" class="cards">
@@ -564,6 +640,26 @@
 
     </div>
     <!-- END of The Watch Tab -->
+
+    <!-- Report Modal -->
+    <div id="reportModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
+      <div style="background:#363845; border:2px solid #531a99; border-radius:12px; padding:2rem; max-width:500px; width:90%; margin:auto; margin-top:15vh; color:white;">
+        <h2 style="text-align:center; font-family:'Demo',Arial,sans-serif; margin-bottom:1rem;">Report Content</h2>
+        <select id="reportReason" style="width:100%; padding:0.5rem; margin-bottom:1rem; border-radius:5px; background:#212529; color:white; border:1px solid #531a99;">
+          <option value="">Select a reason...</option>
+          <option value="broken">Broken / Not Working</option>
+          <option value="wrong-content">Wrong Content</option>
+          <option value="inappropriate">Inappropriate Content</option>
+          <option value="copyright">Copyright Issue</option>
+          <option value="other">Other</option>
+        </select>
+        <textarea id="reportDetails" placeholder="Additional details (optional)" style="width:100%; height:80px; padding:0.5rem; margin-bottom:1rem; border-radius:5px; background:#212529; color:white; border:1px solid #531a99; resize:vertical;"></textarea>
+        <div style="display:flex; gap:1rem; justify-content:center;">
+          <button onclick="submitReport()" style="padding:0.5rem 2rem; background:#531a99; color:white; border:none; border-radius:5px; cursor:pointer;">Submit</button>
+          <button onclick="closeReportModal()" style="padding:0.5rem 2rem; background:#212529; color:white; border:1px solid #531a99; border-radius:5px; cursor:pointer;">Cancel</button>
+        </div>
+      </div>
+    </div>
 
   </div>
 </body>
