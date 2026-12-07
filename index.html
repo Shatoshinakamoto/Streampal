@@ -4,463 +4,298 @@
 <head>
   <meta charset="UTF-8">
   <meta name="keywords"
-    content="streaming, streampal, free movies, free tv shows, watch movies online, watch tv shows online, movie streaming, tv streaming, browse movies, browse shows" />
+    content="streaming, streampal, free movies, free tv shows, watch movies online, watch tv shows online, movie streaming, tv streaming, browse movies, browse shows">
   <title>StreamPal - Free Movies &amp; TV Shows</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="referrer" content="origin" />
+  <meta name="referrer" content="origin">
   <link rel="icon" type="image/x-icon" href="assets/logos/TabLogo.png">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="style.css" rel="stylesheet">
-  <link rel="stylesheet" href="styleanimation.css">
-  <script src="script.js"></script>
-  <script src="script2.js"></script>
 </head>
 
-<body class="body">
-  <div onclick="changeBorder()" id="logocontainer" style="background-color: #363845;margin-bottom:0rem;">
-    <img id="logobutton" class="logoClass" src="assets/logos/StreamPalLogo.png" alt="StreamPal Logo">
+<body>
+
+  <!-- Navbar -->
+  <nav id="navbar">
+    <div class="nav-left">
+      <img id="logo" class="nav-logo" src="assets/logos/StreamPalLogo.png" alt="StreamPal">
+      <div class="nav-links">
+        <a href="#" class="nav-link active" data-page="home">Home</a>
+        <a href="#" class="nav-link" data-page="movies">Movies</a>
+        <a href="#" class="nav-link" data-page="shows">TV Shows</a>
+        <a href="#" class="nav-link" data-page="mylist">My List</a>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <button id="search-btn" class="nav-icon-btn" aria-label="Search">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <button id="settings-btn" class="nav-icon-btn" aria-label="Settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <!-- Settings Dropdown -->
+    <div id="settings-dropdown">
+      <h3>Server</h3>
+      <div class="server-radios">
+        <label><input type="radio" name="server-select" value="0" checked> VidSrc</label>
+        <label><input type="radio" name="server-select" value="1"> EmbedWave</label>
+        <label><input type="radio" name="server-select" value="2"> VidCore</label>
+        <label><input type="radio" name="server-select" value="3"> AutoEmbed</label>
+        <label><input type="radio" name="server-select" value="4"> Viduki</label>
+        <label><input type="radio" name="server-select" value="5"> CineSrc</label>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Mobile Nav Toggle -->
+  <button id="mobile-nav-btn" class="mobile-nav-btn" aria-label="Menu">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+
+  <!-- Search Overlay -->
+  <div id="search-overlay">
+    <div class="search-header">
+      <input type="search" id="search-input" placeholder="Search for movies, TV shows..." autocomplete="off">
+      <button id="search-close" class="nav-icon-btn" aria-label="Close">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="search-results" class="content-grid"></div>
   </div>
 
-  <div id="tabs" class="mytabs">
+  <!-- Main Content -->
+  <main id="app">
 
-    <!-- Home Tab -->
-    <input type="radio" id="tabhome" name="mytabs" checked>
-    <label class="tagSelector" id="tabhomelabel" for="tabhome"><b>Home</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">Home</h2>
-      <div class="homeTop">
-        <h3 style="text-shadow: 2px black;"> Instructions</h3>
-        <ul class="homeList" style="font-weight: 150; font-size: 125%;">
-          <li>First, select a show from Movies, TV Shows, or Search.</li>
-          <li>Second, navigate to the Watch tab to view.</li>
-          <li>Third, choose a server, episode, and season. Servers may vary.</li>
-          <li>Fourth, refresh the site as needed to reset memory.</li>
-          <li>Fifth, watch, repeat, enjoy.</li>
-        </ul>
-      </div>
-
-      <div class="homeTabs">
-        <input type="radio" id="Bookmarks" name="homeTabs" checked>
-        <label for="Bookmarks"><b>Bookmarks</b></label>
-        <div class="homeTab">
-          <div id="homeBookmarksDiv" class="homeDiv1">
-            <h2 class="mainTitle2">Your Bookmarks</h2>
-            <span id="bookmarkContainerAll" class="bookmarkSpanClass" style="display: none">
-              <h3 class="homeH3T">Tv Shows</h3>
-              <div id="bookmarkContainer" class="containerofCardsHome">
-                <ul id="bookmarklist" class="cards">
-                </ul>
-              </div>
-              <h3 class="homeH3M">Movies</h3>
-              <div id="bookmarkMovieContainer" class="containerofCardsHome">
-                <ul id="moviebookmarklist" class="cards">
-                </ul>
-              </div>
-            </span>
-          </div>
-        </div>
-
-        <input type="radio" id="WatchHistory01" name="homeTabs">
-        <label for="WatchHistory01"><b>History</b></label>
-        <div class="homeTab">
-          <div id="homeWatchDiv" class="homeDiv01">
-            <h2 class="mainTitle2">Your History</h2>
-            <span id="watchHistory" class="watchHistorySpanClass" style="display: none">
-              <h3 class="homeH3T">Tv Shows</h3>
-              <div class="containerofCardsHome">
-                <ul id="tvHistorylist" class="cards">
-                </ul>
-              </div>
-              <h3 class="homeH3M">Movies</h3>
-              <div class="containerofCardsHome">
-                <ul id="movieHistorylist" class="cards">
-                </ul>
-              </div>
-            </span>
+    <!-- Home Page -->
+    <section data-page="home" class="active">
+      <div id="hero-banner">
+        <div class="hero-content">
+          <h1 class="hero-title"></h1>
+          <p class="hero-overview"></p>
+          <div class="hero-buttons">
+            <button class="btn-play">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Play
+            </button>
+            <button class="btn-mylist">+ My List</button>
           </div>
         </div>
       </div>
 
-    </div>
-    <!-- End of Home Tab -->
-
-    <!-- FAQ Tab -->
-    <input type="radio" id="tababout" name="mytabs">
-    <label class="tagSelector" id="tababoutlabel" for="tababout"><b>FAQ</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">FAQ</h2>
-      <ul class="faqClass">
-        <li>
-          <h1>How does StreamPal work?</h1>
-          <ul class="faqClass">
-            <li>StreamPal aggregates content from multiple third-party embed servers. Browse movies and TV shows, pick a server, and start watching.</li>
-          </ul>
-        </li>
-        <li>
-          <h1>Why isn't a server working?</h1>
-          <ul class="faqClass">
-            <li>Servers are provided by third parties and may go offline. Try switching to a different server from the Watch tab.</li>
-          </ul>
-        </li>
-        <li>
-          <h1>How do bookmarks work?</h1>
-          <ul class="faqClass">
-            <li>Click the bookmark icon on any show or movie card to save it. Your bookmarks are stored locally in your browser.</li>
-          </ul>
-        </li>
-        <li>
-          <h1>Is StreamPal free?</h1>
-          <ul class="faqClass">
-            <li>Yes, StreamPal is completely free to use. We do not host any content ourselves.</li>
-          </ul>
-        </li>
-      </ul>
-    </div>
-    <!-- End of FAQ Tab -->
-
-    <!-- Channels / Genre Tab -->
-    <input type="radio" id="tabchannels" name="mytabs">
-    <label class="tagSelector" for="tabchannels" id="tabchannelslabel"><b>Channels</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">Channels</h2>
-      <div class="tabcontainer" id="ChannelsListContainer">
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Action</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-action-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Comedy</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-comedy-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Drama</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-drama-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Horror</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-horror-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Sci-Fi</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-scifi-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Animation</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-animation-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Documentary</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-documentary-list" class="cards"></ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Romance</h3>
-          </div>
-          <div class="containerofCards">
-            <ul id="genre-romance-list" class="cards"></ul>
-          </div>
-        </div>
-
-      </div>
-
-      <section>
-        <h2 class="mainTitleseasons">Recommended</h2>
-        <ul id="listofrecommended" class="cards">
-        </ul>
-      </section>
-
-      <section id="suggestedcontainer" class="containerofCards2">
-        <h2 class="mainTitleseasons">Similar</h2>
-        <ul id="listofsuggested" class="cards">
-        </ul>
-      </section>
-    </div>
-    <!-- End of Channels Tab -->
-
-    <!-- Movies Tab -->
-    <input type="radio" id="tabmovies" name="mytabs">
-    <label class="tagSelector" for="tabmovies" id="tabmovieslabel"><b>Movies</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">Movies</h2>
-      <div class="tabcontainer" id="MovieListContainer">
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Most Popular</h3>
-            <p><input type="checkbox" id="MostPopularMoviesMinimize" onclick="minimize(20, this)"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="MostPopularMoviesshowAll" onclick="tvshowAll(21, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div onclick="changeBorder2()" class="containerofCards">
-            <ul id="popularmovielist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Top IMDB</h3>
-            <p><input type="checkbox" id="IMDBTopMoviesMinimize" onclick="minimize(21, this)"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="IMDBTopMoviesshowAll" onclick="tvshowAll(20, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div onclick="changeBorder3()" class="containerofCards">
-            <ul id="IMDBTopmovielist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Newest</h3>
-            <p><input type="checkbox" id="NewestMoviesMinimize" onclick="minimize(22, this)"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="NewestMoviesshowAll" onclick="tvshowAll(22, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder4()" id="newestmovielist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Stoner Collection</h3>
-            <p><input type="checkbox" id="StonerMoviesMinimize" onclick="minimize(23, this)"></p>
-            <p tag="c">Minimize</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder5()" id="stonermovielist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-      </div>
-    </div>
-    <!-- End of Movies Tab -->
-
-    <!-- TV Shows Tab -->
-    <input type="radio" id="tabtvshows" name="mytabs">
-    <label class="tagSelector" for="tabtvshows" id="tabtvlabel"><b>TV Shows</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">TV Shows</h2>
-      <div class="tabcontainer" id="TVListContainer">
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Most Popular</h3>
-            <p><input type="checkbox" id="MostPopularTVMinimize"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="MostPopularTVshowAll" onclick="tvshowAll(3, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder6()" id="populartvlist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Top IMDB</h3>
-            <p><input type="checkbox" id="IMDBTopTVMinimize"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="IMDBTopTVshowAll" onclick="tvshowAll(1, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder7()" id="IMDBToptvlist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv2">
-            <h3 class="cardContainerh3">Newest</h3>
-            <p><input type="checkbox" id="NewestTVMinimize"></p>
-            <p tag="c">Minimize</p>
-            <p><input type="checkbox" id="NewestTVshowAll" onclick="tvshowAll(2, this)"></p>
-            <p tag="c">Show All</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder8()" id="newesttvlist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-        <div class="cardContainerDiv1">
-          <div class="cardContainerDiv02">
-            <h3 class="cardContainerh3">Stoner Flixs</h3>
-            <p><input type="checkbox" id="StonerTVMinimize" style="padding-bottom:0rem;"></p>
-            <p tag="c">Minimize</p>
-          </div>
-          <div class="containerofCards">
-            <ul onclick="changeBorder9()" id="stonertvlist" class="cards">
-            </ul>
-          </div>
-        </div>
-
-      </div>
-    </div>
-    <!-- End of TV Shows Tab -->
-
-    <!-- Search Tab -->
-    <input type="radio" id="tabsearch" name="mytabs">
-    <label class="tagSelector" for="tabsearch" id="tabsearchlabel"><b>Search</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">Search For A Movie or TV Show</h2>
-      <div name="SearchContainer" class="containerofCards2">
-        <h1 class="mainTitleseasons">Search</h1>
-        <div class="cards5">
-          <input type="search" id="searchbox">
+      <div id="carousel-trending" class="carousel-section">
+        <h2>Trending Now</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
         </div>
       </div>
 
-      <div class="containerofCards">
-        <ul id="searchlist" class="cards">
-        </ul>
-      </div>
-
-      <div name="pagescontainer" class="containerofCards2">
-        <h1 class="mainTitleseasons">Pages</h1>
-        <div id="pagelist" name="pageslist" class="cards2">
-        </div>
-      </div>
-    </div>
-    <!-- End of Search Tab -->
-
-    <!-- Watch Tab -->
-    <input type="radio" id="tabwatch" name="mytabs">
-    <label class="tagSelector" for="tabwatch" id="tabwatchlabel"><b>Watch</b></label>
-    <div class="tab">
-      <h2 class="mainTitle">Watch
-        <img src="assets/bookmark.png" id="bookmarkButton" class="watchBookmarkButton" onclick="bookmark()">
-        <img src="assets/bookmark.png" id="reportButton" class="watchBookmarkButton" onclick="reportContent()" title="Report">
-      </h2>
-      <p class="footerClass">If the video is not found below please try another server from further down below!</p>
-
-      <div id="watchMovieContainer">
-        <iframe sandbox="" id="watchMoviePlayer" class="videoplayer" width="90%" height="800px" src="" frameborder="0"
-          allowfullscreen allow="encrypted-media; media; autoplay" style="display: none;"></iframe>
-      </div>
-      <div id="watchTvContainer">
-        <iframe
-          sandbox="allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"
-          id="watchTvPlayer" class="videoplayer" scrolling="no" width="90%" height="980px" src="" frameborder="0"
-          allowfullscreen allow="encrypted-media; media; autoplay"></iframe>
-      </div>
-
-      <div id="detailpage">
-        <div id="servercontainer" class="containerofCards2">
-          <h2 class="mainTitleseasons">Servers</h2>
-          <ul id="ServersList" class="cards2">
-            <li name="server" class="card2" onclick="updateServer(1)">VidSrc</li>
-            <li name="server" class="card2" onclick="updateServer(2)">EmbedWave</li>
-            <li name="server" class="card2" onclick="updateServer(3)">VidCore</li>
-            <li name="server" class="card2" onclick="updateServer(4)">AutoEmbed</li>
-            <li name="server" class="card2" onclick="updateServer(5)">Viduki</li>
-            <li name="server" class="card2" onclick="updateServer(6)">CineSrc</li>
-          </ul>
-        </div>
-
-        <div id="seasoncontainer" class="containerofCards2">
-          <h2 class="mainTitleseasons">Seasons</h2>
-          <ul id="listofseasons" class="cards2">
-            <div class="card2">Season 1</div>
-          </ul>
-        </div>
-
-        <div id="episodecontainer" class="containerofCards2">
-          <h2 class="mainTitleseasons">Episodes</h2>
-          <div id="listofepisodes" class="cards2">
-            <div data-tag='checked' class="card2">Episode 1</div>
-          </div>
+      <div id="carousel-popular-movies" class="carousel-section">
+        <h2>Popular Movies</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
         </div>
       </div>
 
-      <div id="recommendedcontainer" class="containerofCards2">
+      <div id="carousel-popular-tv" class="carousel-section">
+        <h2>Popular TV Shows</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
       </div>
 
-    </div>
-    <!-- End of Watch Tab -->
+      <div id="carousel-top-rated" class="carousel-section">
+        <h2>Top Rated Movies</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
+      </div>
 
-    <!-- Report Modal -->
-    <div id="reportModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
-      <div style="background:#363845; border:2px solid #531a99; border-radius:12px; padding:2rem; max-width:500px; width:90%; margin:auto; margin-top:15vh; color:white;">
-        <h2 style="text-align:center; font-family:'Demo',Arial,sans-serif; margin-bottom:1rem;">Report Content</h2>
-        <select id="reportReason" style="width:100%; padding:0.5rem; margin-bottom:1rem; border-radius:5px; background:#212529; color:white; border:1px solid #531a99;">
-          <option value="">Select a reason...</option>
-          <option value="broken">Broken / Not Working</option>
-          <option value="wrong-content">Wrong Content</option>
-          <option value="inappropriate">Inappropriate Content</option>
-          <option value="copyright">Copyright Issue</option>
-          <option value="other">Other</option>
+      <div id="carousel-top-rated-tv" class="carousel-section">
+        <h2>Top Rated TV Shows</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
+      </div>
+
+      <div id="carousel-upcoming" class="carousel-section">
+        <h2>Upcoming Movies</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movies Page -->
+    <section data-page="movies">
+      <div class="page-header">
+        <h1>Movies</h1>
+      </div>
+      <div class="filter-bar">
+        <select id="movie-genre-filter"><option value="">All Genres</option></select>
+        <select id="movie-year-filter"><option value="">All Years</option></select>
+        <select id="movie-sort-filter">
+          <option value="popularity.desc">Popular</option>
+          <option value="vote_average.desc">Top Rated</option>
+          <option value="primary_release_date.desc">Newest</option>
+          <option value="revenue.desc">Highest Revenue</option>
         </select>
-        <textarea id="reportDetails" placeholder="Additional details (optional)" style="width:100%; height:80px; padding:0.5rem; margin-bottom:1rem; border-radius:5px; background:#212529; color:white; border:1px solid #531a99; resize:vertical;"></textarea>
-        <div style="display:flex; gap:1rem; justify-content:center;">
-          <button onclick="submitReport()" style="padding:0.5rem 2rem; background:#531a99; color:white; border:none; border-radius:5px; cursor:pointer;">Submit</button>
-          <button onclick="closeReportModal()" style="padding:0.5rem 2rem; background:#212529; color:white; border:1px solid #531a99; border-radius:5px; cursor:pointer;">Cancel</button>
+      </div>
+      <div id="movies-grid" class="content-grid"></div>
+      <button id="movies-load-more" class="load-more-btn">Load More</button>
+    </section>
+
+    <!-- TV Shows Page -->
+    <section data-page="shows">
+      <div class="page-header">
+        <h1>TV Shows</h1>
+      </div>
+      <div class="filter-bar">
+        <select id="show-genre-filter"><option value="">All Genres</option></select>
+        <select id="show-year-filter"><option value="">All Years</option></select>
+        <select id="show-sort-filter">
+          <option value="popularity.desc">Popular</option>
+          <option value="vote_average.desc">Top Rated</option>
+          <option value="first_air_date.desc">Newest</option>
+        </select>
+      </div>
+      <div id="shows-grid" class="content-grid"></div>
+      <button id="shows-load-more" class="load-more-btn">Load More</button>
+    </section>
+
+    <!-- My List Page -->
+    <section data-page="mylist">
+      <div class="page-header">
+        <h1>My List</h1>
+      </div>
+      <div id="mylist-empty" class="empty-state">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <p>Your list is empty.</p>
+        <p class="empty-sub">Browse movies and shows to add them here.</p>
+      </div>
+      <div id="mylist-grid" class="content-grid hidden"></div>
+    </section>
+
+    <!-- Detail Page -->
+    <section data-page="detail">
+      <div id="detail-backdrop"></div>
+      <div id="detail-content">
+        <img id="detail-poster" src="" alt="">
+        <div id="detail-info">
+          <h1 id="detail-title"></h1>
+          <div id="detail-meta"></div>
+          <div id="detail-genres"></div>
+          <div class="detail-buttons">
+            <button id="detail-play-btn" class="btn-play">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Play
+            </button>
+            <button id="detail-bookmark-btn" class="btn-mylist">+ My List</button>
+            <button id="detail-report-btn" class="btn-outline">Report</button>
+          </div>
+          <p id="detail-overview"></p>
+          <div id="detail-additional"></div>
         </div>
       </div>
-    </div>
 
+      <div id="detail-cast">
+        <h2>Cast</h2>
+        <div class="cast-track"></div>
+      </div>
+
+      <div id="detail-trailers" class="hidden">
+        <h2>Trailers</h2>
+        <div class="trailer-track"></div>
+      </div>
+
+      <div id="detail-recommendations" class="carousel-section">
+        <h2>You Might Also Like</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Watch Page -->
+    <section data-page="watch">
+      <div id="player-container">
+        <iframe id="video-player"
+          sandbox="allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"
+          allowfullscreen allow="encrypted-media; autoplay"
+          src=""></iframe>
+      </div>
+      <div id="watch-controls">
+        <div id="server-selector"></div>
+        <div id="season-selector" class="hidden"></div>
+        <div id="episode-selector" class="hidden"></div>
+      </div>
+      <div id="watch-info"></div>
+      <div id="watch-recommendations" class="carousel-section">
+        <h2>Recommendations</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Report Modal -->
+  <div id="report-modal">
+    <div class="modal-content">
+      <h2>Report Content</h2>
+      <select id="report-reason">
+        <option value="">Select a reason...</option>
+        <option value="broken">Broken / Not Working</option>
+        <option value="wrong-content">Wrong Content</option>
+        <option value="inappropriate">Inappropriate Content</option>
+        <option value="copyright">Copyright Issue</option>
+        <option value="other">Other</option>
+      </select>
+      <textarea id="report-details" placeholder="Additional details (optional)"></textarea>
+      <div class="modal-buttons">
+        <button id="report-submit" class="btn-play">Submit</button>
+        <button id="report-cancel" class="btn-outline">Cancel</button>
+      </div>
+    </div>
   </div>
 
-  <footer>
-    <p class="footerClass footerClassTop">This website does not host any of the files listed or previewed on
-      our site. We are not liable for any copyrighted content &mdash; please reach out to the file providers if you have any issues.</p>
+  <!-- Loading Spinner -->
+  <div id="loading-spinner" class="hidden">
+    <div class="spinner"></div>
+  </div>
 
-    <img class="footerClassImg" src="assets/footers/banner.png">
-    <p class="footerClass">
-    <div class="footerTitle">&copy; 2025 StreamPal &mdash; GPL v3
-      <div><a href="#" onclick="return false;" style="color:rgba(159, 71, 241, 0.897)">Contact Us</a></div>
+  <!-- Footer -->
+  <footer>
+    <p class="footer-disclaimer">This website does not host any of the files listed or previewed on our site. We are not liable for any copyrighted content &mdash; please reach out to the file providers if you have any issues.</p>
+    <div class="footer-bottom">
+      <span>&copy; 2025 StreamPal &mdash; GPL v3</span>
     </div>
-    </p>
   </footer>
 
-
+  <script src="script.js"></script>
 </body>
 
 </html>

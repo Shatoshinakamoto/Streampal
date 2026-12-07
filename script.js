@@ -1,2542 +1,780 @@
-let Autohide = false;
-var server = 1;
 const TMDB_TOKEN = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA';
-function tmdbHeaders() {
-  return { 'accept': 'application/json', 'authorization': TMDB_TOKEN };
-}
-const TodaysDate = new Date();
-const currentYear = new Date().getFullYear();
-const timer = ms => new Promise(res => setTimeout(res, ms));
-var imdbId;
-var namee;
-var Id;
-var objlist = [];
-var Bookmarks = [];
-var BookmarksJson;
-
-window.open = function(text) { console.log('tried to Open: ' + text); return true; };
-
-//Override Existing Window.alert function to combat popups and alerts!
-window.alert = function(text) { console.log('tried to alert: ' + text); return true; };
-
-
-//Register events in the onload to ensure elements are loaded!
-window.onload = async function() {
-
-
-  document.getElementById('logobutton').addEventListener('click', test);
-  document.getElementById('searchbox').addEventListener('change', updateSearchContainerbySearch);
-  document.getElementById('bookmarkButton').addEventListener('mouseover', bookmarkHovered);
-  document.getElementById('bookmarkButton').addEventListener('mouseout', bookmarkHovered);
-  try {
-    if (typeof navigator.serviceWorker !== 'undefined') {
-      navigator.serviceWorker.register('pwabuilder-sw.js')
-    }
-  } catch (e) { console.log(e); }
-
-  if (localStorage.getItem('bookmarks')) {
-    upgradeBookmarkVersion();
-    BookmarksJson = JSON.parse(localStorage.getItem('bookmarks'));
-  }
-  movieinitexample();
-  await timer(1000);
-  movieinitstonerexample();
-  await timer(1000);
-  tvshowinitstonerexample();
-  await timer(1000);
-  tvshowinitexample();
-  await timer(1000);
-  bookmarkInit();
-  bookmarkUpdate();
-  loadGenreChannels();
-
-  if (document.cookie.split('; ').find((row) => row.startsWith('name='))?.split('=')[1]) {
-    namee = document.cookie.split('; ').find((row) => row.startsWith('name='))?.split('=')[1];
-  }
-  if (document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]) {
-    server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
-    console.log('server value found loaded:', server);
-    if (document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1]) {
-      if (document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1]) {
-        if (document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1] === "movie") {
-          updateMovieContainer();
-          updateRecommendedAndSimilar();
-        }
-        if (document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1] === "tv") {
-          if (document.cookie.split('; ').find((row) => row.startsWith('season='))?.split('=')[1] && document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1]) {
-            updateTvContainer();
-            updateRecommendedAndSimilar();
-          }
-        }
-      }
-    }
-  }
-}
-
-function updatewatchIdAndEtc(id, type, name) {
-  const d = new Date();
-  d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
-  var kia = "expires=" + d.toUTCString();
-  document.cookie = "watchId=" + id + "; SameSite=strict; Secure; " + kia;
-  Id = id;
-  document.cookie = "watchType=" + type + "; SameSite=strict; Secure; " + kia;
-  document.cookie = "name=" + name + "; SameSite=strict; Secure; " + kia;
-  namee = name;
-  /*
-  * Memory Note Please don't forget to add a updateExternalId
-  */
-
-}
-
-async function updateWatchHistoryContainers() {
-  try {
-    if (localStorage.getItem('watch-history')) {
-      document.getElementById('watchHistory').removeAttribute('style');
-      var historyJson = JSON.parse(localStorage.getItem('watch-history'));
-      document.getElementById("tvHistorylist").innerHTML = "";
-      document.getElementById("movieHistorylist").innerHTML = "";
-      for (var tvobj of historyJson.tv.reverse()) {
-        fetch(`https://api.themoviedb.org/3/tv/${tvobj.id}?language=en-US`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((json) => {
-            var overview;
-            if (json.overview) {
-              overview = json.overview.substring(0, 200);
-            } else {
-              overview = "";
-            }
-            if (json.first_air_date) {
-              const newelement = document.createElement("li");
-              newelement.innerHTML = `<figure class="card__thumbnail"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("tvHistorylist").appendChild(newelement);
-            }
-          }).catch(e => {
-          });
-      }
-      for (var movieobj of historyJson.movies.reverse()) {
-        fetch(`https://api.themoviedb.org/3/movie/${movieobj.id}?language=en-US`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((json) => {
-            var overview;
-            if (json.overview) {
-              overview = json.overview.substring(0, 200);
-            } else {
-              overview = "";
-            }
-            const newelement = document.createElement("li");
-            newelement.innerHTML = `<figure class="card__thumbnail"></figure> \
-                    <h3 class="card-title">${json.title}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                    </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-            document.getElementById("movieHistorylist").appendChild(newelement);
-          }).catch(e => {
-          });
-      }
-    }
-  } catch (e) {
-    console.log(e);
-  }
-}
-
-function bookmarkInit() {
-  if (localStorage.getItem('bookmarks')) {
-    document.getElementById('bookmarkContainerAll').removeAttribute('style');
-    var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-    if (id && type) {
-      var jsons = JSON.parse(localStorage.getItem('bookmarks'));
-      switch (type) {
-        case "tv":
-          if (jsons.tv.find(tree => parseInt(tree) === parseInt(id))) {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-            return;
-          } else {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-            return;
-          }
-        case "movie":
-          if (jsons.movies.find(tree => parseInt(tree) === parseInt(id))) {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-            return;
-          } else {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-            return;
-          }
-        default:
-          break;
-      }
-      /* Deprecated!
-      if (jsons.find(tree => tree.id === id)) {
-        document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-      } else {
-        document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-      }*/
-    }
-  }
-}
-
-async function bookmarkUpdate() {
-  if (localStorage.getItem('bookmarks')) {
-    try { document.getElementById('bookmarkContainerAll').removeAttribute('style'); } catch (e) { console.log('already shown!') };
-    var bookmarksJson = JSON.parse(localStorage.getItem('bookmarks'));
-    document.getElementById("bookmarklist").innerHTML = "";
-    document.getElementById("moviebookmarklist").innerHTML = "";
-    if (bookmarksJson.tv !== null && bookmarksJson.tv !== undefined) {
-      for (var tvid of bookmarksJson.tv) {
-        fetch(`https://api.themoviedb.org/3/tv/${tvid}?language=en-US`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((json) => {
-            var overview;
-            if (json.overview) {
-              overview = json.overview.substring(0, 200);
-            } else {
-              overview = "";
-            }
-            if (json.first_air_date) {
-              const newelement = document.createElement("li");
-              newelement.innerHTML = `<figure class="card__thumbnail"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("bookmarklist").appendChild(newelement);
-            }
-          }).catch(e => {
-          });
-      }
-    }
-    if (bookmarksJson.movies !== null && bookmarksJson.movies !== undefined) {
-      for (var movieid of bookmarksJson.movies) {
-        fetch(`https://api.themoviedb.org/3/movie/${movieid}?language=en-US`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((json) => {
-            var overview;
-            if (json.overview) {
-              overview = json.overview.substring(0, 200);
-            } else {
-              overview = "";
-            }
-            const newelement = document.createElement("li");
-            newelement.innerHTML = `<figure class="card__thumbnail"></figure> \
-                    <h3 class="card-title">${json.title}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                    </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-            document.getElementById("moviebookmarklist").appendChild(newelement);
-          }).catch(e => {
-          });
-      }
-    }
-
-  }
-}
-
-function upgradeBookmarkVersion() {
-  if (localStorage.getItem('bookmarks')) {
-    var bookmarksJson2 = JSON.parse(localStorage.getItem('bookmarks'));
-    var newJsonStyle = {
-      "movies": [],
-      "tv": []
-    }
-    if (bookmarksJson2.movies === undefined && bookmarksJson2.tv === undefined) {
-      for (obj of bookmarksJson2) {
-        if (obj.type !== null) {
-          if (obj.type === "tv") {
-            newJsonStyle.tv.push(obj.id.toString());
-          } else {
-            newJsonStyle.movies.push(obj.id.toString());
-          }
-        }
-      }
-      localStorage.setItem('bookmarks', JSON.stringify(newJsonStyle));
-    }
-
-  }
-}
-
-function bookmarkCard(OGObj) {
-  if (localStorage.getItem('bookmarks')) {
-    try { document.getElementById('bookmarkContainerAll').removeAttribute('style'); } catch (e) { console.log('already shown!') };
-    //var id = document.getElementById(OGObj.id).getAttribute('data-id');
-    //var type = document.getElementById(OGObj.id).getAttribute('data-type');
-    var id = OGObj.getAttribute('data-id');
-    var type = OGObj.getAttribute('data-type');
-    if (id) {
-      var bookmarksJson2 = JSON.parse(localStorage.getItem('bookmarks'));
-      switch (type) {
-        case "tv":
-          if (bookmarksJson2.tv.find(tree => parseInt(tree) === parseInt(id))) {
-            bookmarksJson2.tv = bookmarksJson2.tv.filter(x => parseInt(x) !== parseInt(id));
-            OGObj.setAttribute('src', 'assets/bookmarkfilled.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-          } else {
-            OGObj.setAttribute('src', 'assets/bookmark.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
-            bookmarksJson2.tv.push(id);
-          }
-          localStorage.setItem('bookmarks', JSON.stringify(bookmarksJson2));
-          bookmarkUpdate();
-          return;
-        case "movie":
-          if (bookmarksJson2.movies.find(tree => parseInt(tree) === parseInt(id))) {
-            bookmarksJson2.movies = bookmarksJson2.movies.filter(x => parseInt(x) !== parseInt(id));
-            OGObj.setAttribute('src', 'assets/bookmarkfilled.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-          } else {
-            OGObj.setAttribute('src', 'assets/bookmark.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
-            bookmarksJson2.movies.push(id);
-          }
-          localStorage.setItem('bookmarks', JSON.stringify(bookmarksJson2));
-          bookmarkUpdate();
-          return;
-        default:
-          break;
-      }
-    }
-  } else {
-    var newJsonStyle = {
-      "movies": [],
-      "tv": []
-    }
-    //var id = document.getElementById(OGObj.id).getAttribute('data-id');
-    var id = OGObj.getAttribute('data-id');
-    var type = OGObj.getAttribute('data-type');
-    //var type = document.getElementById(OGObj.id).getAttribute('data-type');
-    if (id && type) {
-      switch (type) {
-        case "tv":
-          newJsonStyle.tv.push(id);
-          break;
-        case "movie":
-          newJsonStyle.movies.push(id);
-          break;
-        default:
-          break;
-      }
-      //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-      OGObj.setAttribute('src', 'assets/bookmarkfilled.png');
-      localStorage.setItem('bookmarks', JSON.stringify(newJsonStyle));
-      bookmarkUpdate();
-      return;
-    }
-  }
-}
-
-function updateHistory(id, type, season, episode) {
-  if (localStorage.getItem('watch-history')) {
-    switch (type) {
-      case "movie":
-        var obj = {
-          "id": id
-        }
-        var historyJson = JSON.parse(localStorage.getItem('watch-history'));
-        if (historyJson.movies.find(moviesobj => moviesobj.id === id)) {
-          historyJson.movies = historyJson.movies.filter(x => x.id !== id);
-          historyJson.movies.push(obj);
-        } else {
-          if (historyJson.movies.length === 100) {//Here we will remove the first element by doing reverse and pop then reverse again to remove the first element!
-            historyJson.movies = historyJson.movies.splice(1, historyJson.movies.length);
-            //historyJson.movies = historyJson.movies.reverse().pop().reverse();
-            //Successfully removed the very last watched item on the list
-            historyJson.movies.push(obj);
-          } else {//Here we just update the element as normal adding it to the array!
-            historyJson.movies.push(obj);
-          }
-        }
-        localStorage.setItem('watch-history', JSON.stringify(historyJson));
-        updateWatchHistoryContainers();
-        break;
-
-      case "tv":
-        var obj = {
-          "id": id,
-          "season": season,
-          "episode": episode,
-        }
-        var historyJson = JSON.parse(localStorage.getItem('watch-history'));
-        if (historyJson.tv.find(tvobj => tvobj.id === id)) {
-          historyJson.tv = historyJson.tv.filter(x => x.id !== id);
-          historyJson.tv.push(obj);
-        } else {
-          if (historyJson.tv.length === 100) {//Here we will remove the first element by doing reverse and pop then reverse again to remove the first element!
-            historyJson.tv = historyJson.tv.splice(1, historyJson.tv.length);
-            //historyJson.tv = historyJson.tv.reverse().pop().reverse();
-            //Successfully removed the very last watched item on the list
-            historyJson.tv.push(obj);
-          } else {//Here we just update the element as normal adding it to the array!
-            historyJson.tv.push(obj);
-          }
-        }
-        localStorage.setItem('watch-history', JSON.stringify(historyJson));
-        updateWatchHistoryContainers();
-        break;
-
-    }
-  } else { ///Here we switch through and create the Watch-history object!
-    switch (type) {
-      case "movie":
-        var movieArray = [];
-        var obj = {
-          "id": id
-        }
-        movieArray.push(obj);
-        var historyJsonobj = {
-          "movies": movieArray,
-          "tv": []
-        }
-        localStorage.setItem('watch-history', JSON.stringify(historyJsonobj));
-        updateWatchHistoryContainers();
-        break;
-
-      case "tv":
-        var tvArray = [];
-        var obj = {
-          "id": id,
-          "season": season,
-          "episode": episode
-        }
-        tvArray.push(obj);
-        var historyJsonobj = {
-          "movies": [],
-          "tv": tvArray
-        }
-        localStorage.setItem('watch-history', JSON.stringify(historyJsonobj));
-        updateWatchHistoryContainers();
-        break;
-
-    }
-  }
-}
-
-
-function bookmark() {
-  if (localStorage.getItem('bookmarks')) {
-    var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-    if (id) {
-      var bookmarksJson = JSON.parse(localStorage.getItem('bookmarks'));
-      switch (type) {
-        case "tv":
-          if (bookmarksJson.tv.find(tree => parseInt(tree) === parseInt(id))) {
-            bookmarksJson.tv = bookmarksJson.tv.filter(x => parseInt(x) !== parseInt(id));
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-          } else {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
-            bookmarksJson.tv.push(id);
-          }
-          localStorage.setItem('bookmarks', JSON.stringify(bookmarksJson));
-          bookmarkUpdate();
-          return;
-        case "movie":
-          if (bookmarksJson.movies.find(tree => parseInt(tree) === parseInt(id))) {
-            bookmarksJson.movies = bookmarksJson.movies.filter(x => parseInt(x) !== parseInt(id));
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-          } else {
-            document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-            //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
-            bookmarksJson.movies.push(id);
-          }
-          localStorage.setItem('bookmarks', JSON.stringify(bookmarksJson));
-          bookmarkUpdate();
-          return;
-        default:
-          break;
-      }
-    }
-  } else {
-    var newJsonStyle = {
-      "movies": [],
-      "tv": []
-    }
-    var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-    if (id && type) {
-      switch (type) {
-        case "tv":
-          newJsonStyle.tv.push(id);
-          break;
-        case "movie":
-          newJsonStyle.movies.push(id);
-          break;
-        default:
-          break;
-      }
-      document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-      localStorage.setItem('bookmarks', JSON.stringify(newJsonStyle));
-      bookmarkUpdate();
-      return;
-    }
-  }
-}
-
-function bookmarkHovered() {
-  var src = document.getElementById("bookmarkButton").getAttribute('src');
-  if (src === "assets/bookmarkfilled.png") {
-    document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
-  } else {
-    document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
-  }
-}
-
-function bookmarkCardHovered(obj) {
-  //var src = document.getElementById("bookmarkButton").getAttribute('src');
-  if (obj.src.split('assets/')[1] === "bookmarkfilled.png") {
-    document.getElementById(obj.id).setAttribute('src', 'assets/bookmark.png');
-  } else {
-    document.getElementById(obj.id).setAttribute('src', 'assets/bookmarkfilled.png');
-  }
-}
-
-function updatewatchType(type) {
-  const d = new Date();
-  d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
-  var kia = "expires=" + d.toUTCString();
-  document.cookie = "watchType=" + type + "; SameSite=strict; Secure; " + kia;
-}
-
-function updateSearchContainerbyPage(n) {
-  var result = document.getElementById('searchbox').value;
-  if (result) {
-    var query = encodeURIComponent(encodeURI(result.replaceAll(' ', '-')).toString()).toString();
-    try {
-      fetch(`https://api.themoviedb.org/3/search/multi?query=${query}&language=en-US&page=${parseInt(n)}&append_to_response=external_ids`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          document.getElementById("searchlist").innerHTML = "";
-          for (var json of data.results) {
-            if (json.media_type !== "person") {
-              var overview;
-              if (json.overview) {
-                overview = json.overview.substring(0, 200);
-              } else {
-                overview = "";
-              }
-
-              if (json.media_type === "movie") {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.title}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                    </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "${json.media_type}");`);
-                document.getElementById("searchlist").appendChild(newelement);
-              }
-
-              if (json.media_type === "tv") {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-5-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "${json.media_type}");`);
-                document.getElementById("searchlist").appendChild(newelement);
-              }
-            }
-          }
-        }).catch(e => {
-        });
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function updateSearchContainerbySearch() {
-  //var result = document.getElementById("searchbox").getAttribute('value');
-  var result = document.getElementById('searchbox').value;
-  if (result) {
-    var query = encodeURIComponent(encodeURI(result.replaceAll(' ', '-')).toString()).toString();
-    try {
-      fetch(`https://api.themoviedb.org/3/search/multi?query=${query}&language=en-US&append_to_response=external_ids`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          document.getElementById("pagelist").innerHTML = "";
-          document.getElementById("searchlist").innerHTML = "";
-          for (var json of data.results) {
-            if (json.media_type !== "person") {
-              var overview;
-              if (json.overview) {
-                overview = json.overview.substring(0, 200);
-              } else {
-                overview = "";
-              }
-
-              if (json.media_type === "movie") {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.title}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                    </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "${json.media_type}");`);
-                document.getElementById("searchlist").appendChild(newelement);
-              }
-
-              if (json.media_type === "tv") {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-5-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${overview}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "${json.media_type}");`);
-                document.getElementById("searchlist").appendChild(newelement);
-              }
-            }
-          }
-          if (data.total_pages >= 2) {
-            for (var i = 0; data.total_pages > i; i++) {
-              const pageelement = document.createElement("div");
-              pageelement.innerHTML = `${(i + 1)}`;
-              pageelement.setAttribute("class", "card2");
-              pageelement.setAttribute("onclick", `updateSearchContainerbyPage(${(i + 1)})`);
-              //newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("pagelist").appendChild(pageelement);
-            }
-          } else {
-            const pageelement = document.createElement("div");
-            pageelement.innerHTML = `${(1)}`;
-            pageelement.setAttribute("class", "card6");
-            pageelement.setAttribute("onclick", `updateSearchContainerbyPage(${(1)})`);
-            //newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("pagelist").appendChild(pageelement);
-          }
-        }).catch(e => {
-        });
-    } catch (e) {
-      console.log(e);
-    }
-  }
-}
-
-function updateMovieContainer() {
-  var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-  bookmarkInit();
-  //var server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
-  //var id; //Here we will load it from the document cookies
-  var server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
-  var watchType = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-  console.log(watchType);
-  console.log(server);
-  if (watchType === 'movie') {
-    try {
-      document.getElementById("watchTvPlayer").removeAttribute('src');
-      document.getElementById("watchMoviePlayer").removeAttribute('style');
-    } catch (e) { }
-    document.getElementById("seasoncontainer").setAttribute('style', 'display: none;');
-    document.getElementById("episodecontainer").setAttribute('style', 'display: none;');
-    document.getElementById("watchTvPlayer").setAttribute('style', 'display: none;');
-    const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    id = cookieValue;
-    //updateMovieAdServers(id);
-    updateHistory(id, "movie", null, null);
-    var player = document.getElementById("watchMoviePlayer");
-    player.removeAttribute('sandbox');
-    if (server === 1) {
-      player.setAttribute('src', `https://vidsrc.sh/embed/movie/${id}`);
-    }
-    if (server === 2) {
-      player.setAttribute('src', `https://embedwave.cc/embed/movie/${id}`);
-    }
-    if (server === 3) {
-      player.setAttribute('src', `https://vidcore.org/embed/movie/${id}`);
-    }
-    if (server === 4) {
-      player.setAttribute('src', `https://autoembed.me/movie/tmdb/${id}`);
-    }
-    if (server === 5) {
-      player.setAttribute('src', `https://www.viduki.net/1/movie/${id}`);
-    }
-    if (server === 6) {
-      player.setAttribute('src', `https://cinesrc.st/embed/movie/${id}`);
-    }
-  }
-}
-
-function updateTvContainer() {
-  bookmarkInit();
-  var id; //Here we will load it from the document cookies
-  var season = document.cookie.split('; ').find((row) => row.startsWith('season='))?.split('=')[1];
-  //var episode = document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1];
-  if (document.cookie.split('; ').find((rowc) => rowc.startsWith('watchType=tv'))) {
-
-
-    const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    id = cookieValue;
-    try {
-      document.getElementById("watchTvPlayer").removeAttribute('style');
-      document.getElementById("seasoncontainer").removeAttribute('style');
-      //document.getElementById("watchMoviePlayer").removeAttribute('src');
-      document.getElementById("episodecontainer").removeAttribute('style');
-      document.getElementById("watchMoviePlayer").setAttribute('style', 'display: none;');
-    } catch (e) { }
-    //Put inside if statement to make sure its watching a tv show! check the cookies!
-    fetch(`https://api.themoviedb.org/3/tv/${id}?language=en-US&append_to_response=external_ids`, {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        document.getElementById("listofseasons").innerHTML = "";
-        objlist = [];
-        for (var json of data.seasons) {
-          if (json.name !== null && !json.name.startsWith("Special")) {
-            var obj = {
-              "season": json.season_number,
-              "episode_count": json.episode_count
-            };
-            obj.season = json.season_number;
-            obj.episode_count = json.episode_count;
-            objlist.push(obj);
-            const seasonelement = document.createElement("li");
-            seasonelement.innerHTML = `Season ${json.season_number}`;
-            seasonelement.setAttribute("class", "card2");
-            seasonelement.setAttribute('name', 'season');
-            seasonelement.setAttribute("onclick", `getepisodes(${json.season_number})`);
-            //newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("listofseasons").appendChild(seasonelement);
-            //Then we for loop for each episode count and append the episode amount to the object!
-            /*for(var i=0; json.episode_count> i; i++){
-            const newelement =  document.createElement("div");
-            newelement.innerHTML=`Episode ${json.episode_number}`;
-            newelement.setAttribute("class", "seasonobj");
-            //newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("stonertvlist").appendChild(newelement);
-            }*/
-          }
-        }
-        getepisodes(season);
-      }).catch(e => {
-      });
-
-  }
-}
-
-function updateServer(n) {
-  const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1];
-
-  const cookieValue2 = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-  if (cookieValue === n) {
-    return;
-  } else {
-    server = n;
-    /*var i = 1;
-    for (var v of document.getElementsByName("server")) {
-    if (v.getAttribute('data-tag') === 'checked') {
-      v.removeAttribute('data-tag');
-    }
-    if (parseInt(i) === parseInt(server)) {
-      v.setAttribute('data-tag', 'checked');
-    }
-    i = i + 1;
-  }*/
-    const d = new Date();
-    d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
-    var kia = "expires=" + d.toUTCString();
-    document.cookie = "server=" + n + "; SameSite=strict; Secure; " + kia;
-    //var server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
-    server = n;
-    var i = 1;
-    for (var v of document.getElementsByName("server")) {
-      if (v.getAttribute('data-tag') === 'checked' && (parseInt(i) !== server)) {
-        v.removeAttribute('data-tag');
-      }
-      if (parseInt(i) === server) {
-        v.setAttribute('data-tag', 'checked');
-      }
-      i = i + 1;
-    }
-    if (cookieValue2 === "movie") { // is movie!
-      updateMovieContainer();
-    } else { // Else Tv show 
-      var season = document.cookie.split('; ').find((row) => row.startsWith('season='))?.split('=')[1];
-      var episode = document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1];
-      updateTvPlayer(season, episode);
-    }
-  }// End of not the same server clicked!
-}
-
-function getepisodes(n) {
-  var result = objlist.find(tree => (tree.season === parseInt(n)));
-  var episodecookie = document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1];
-  //var seasoncookie = document.cookie.split('; ').find((row) => row.startsWith('season='))?.split('=')[1];
-
-  //if (parseInt(seasoncookie) === n) {
-  document.getElementById("listofepisodes").innerHTML = "";
-  for (var i = 0; result.episode_count > i; i++) {
-    const newelement = document.createElement("div");
-    newelement.innerHTML = `Episode ${(i + 1)}`;
-    newelement.setAttribute("class", "card2");
-    newelement.setAttribute('name', 'episode');
-    if (parseInt(episodecookie) === (i + 1)) { newelement.setAttribute('data-tag', 'checked'); }
-    newelement.setAttribute("onclick", `updateTvPlayer(${n}, "${(i + 1)}");`);
-    document.getElementById("listofepisodes").appendChild(newelement);
-  }
-  if (document.cookie.split('; ').find((row) => row.startsWith('episode'))) {
-    var episodecookie = document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1];
-    updateTvPlayer(n, parseInt(episodecookie));
-    //updateTvAdServers(document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1], n, episodecookie);
-  } else {
-    updateTvPlayer(n, 1);
-  }
-  /*} else {
- 
-  }*/
-}
-
-
-function updateTvPlayer(season, episode) {
-  const d = new Date();
-  d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
-  var kia = "expires=" + d.toUTCString();
-  //const server = document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1];
-  document.cookie = "season=" + season + "; SameSite=strict; Secure; " + kia;
-  document.cookie = "episode=" + episode + "; SameSite=strict; Secure; " + kia;
-  const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-  var id = cookieValue;
-  var i = 1
-  for (var v of document.getElementsByName("episode")) {
-    if (v.getAttribute('data-tag') === 'checked') {
-      v.removeAttribute('data-tag');
-    }
-    if (i === parseInt(episode)) {
-      v.setAttribute('data-tag', 'checked');
-    }
-    i = i + 1;
-  }
-  i = 1;
-  for (var v of document.getElementsByName("season")) {
-    if (v.getAttribute('data-tag') === 'checked') {
-      v.removeAttribute('data-tag');
-    }
-    if (parseInt(i) === parseInt(season)) {
-      v.setAttribute('data-tag', 'checked');
-    }
-    i = i + 1;
-  }
-  var server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
-  i = 1;
-  for (var v of document.getElementsByName("server")) {
-    if (v.getAttribute('data-tag') === 'checked') {
-      v.removeAttribute('data-tag');
-    }
-    if (parseInt(i) === server) {
-      v.setAttribute('data-tag', 'checked');
-    }
-    i = i + 1;
-  }
-
-  bookmarkInit();
-  updateHistory(id, "tv", season, episode);
-  //updateTvAdServers(id, season, episode);
-  //updateHistory(id, season, episode);
-  var tvPlayer = document.getElementById("watchTvPlayer");
-  tvPlayer.removeAttribute('sandbox');
-  if (server === 1) {
-    tvPlayer.setAttribute('src', `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`);
-  }
-  if (server === 2) {
-    tvPlayer.setAttribute('src', `https://embedwave.cc/embed/tv/${id}/${season}/${episode}`);
-  }
-  if (server === 3) {
-    tvPlayer.setAttribute('src', `https://vidcore.org/embed/tv/${id}/${season}/${episode}`);
-  }
-  if (server === 4) {
-    tvPlayer.setAttribute('src', `https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`);
-  }
-  if (server === 5) {
-    tvPlayer.setAttribute('src', `https://www.viduki.net/1/tv/${id}/${season}/${episode}`);
-  }
-  if (server === 6) {
-    tvPlayer.setAttribute('src', `https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`);
-  }
-}
-
-
-function test() {
-  Autohide = !Autohide;
-  if (Autohide == true) {
-    document.getElementById("tababoutlabel")
-    document.getElementById("tababoutlabel").setAttribute("style", "display: none");
-    document.getElementById("tabhomelabel").setAttribute("style", "display: none");
-    document.getElementById("tabchannelslabel").setAttribute("style", "display: none");
-    //document.getElementById("tabcountrylabel").setAttribute("style", "display: none");
-    document.getElementById("tabmovieslabel").setAttribute("style", "display: none");
-    document.getElementById("tabtvlabel").setAttribute("style", "display: none");
-    document.getElementById("tabsearchlabel").setAttribute("style", "display: none");
-    document.getElementById("tabwatchlabel").setAttribute("style", "display: none");
-  } else {
-    document.getElementById("tababoutlabel").removeAttribute("style");
-    document.getElementById("tabhomelabel").removeAttribute("style");
-    document.getElementById("tabchannelslabel").removeAttribute("style");
-    //document.getElementById("tabcountrylabel").removeAttribute("style");
-    document.getElementById("tabmovieslabel").removeAttribute("style");
-    document.getElementById("tabtvlabel").removeAttribute("style");
-    document.getElementById("tabsearchlabel").removeAttribute("style");
-    document.getElementById("tabwatchlabel").removeAttribute("style");
-  }
-}
-
-function cardclicked(id, name, type) {
-  const d = new Date();
-  d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
-  var kia = "expires=" + d.toUTCString();
-  const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-  if (parseInt(cookieValue) === id) {
-    document.getElementById("tababout").checked = false;
-    document.getElementById("tabhome").checked = false;
-    document.getElementById("tabchannels").checked = false;
-    document.getElementById("tabmovies").checked = false;
-    document.getElementById("tabtvshows").checked = false;
-    document.getElementById("tabsearch").checked = false;
-    document.getElementById("tabwatch").checked = true;
-  } else {
-    updatewatchIdAndEtc(id, type, name);
-
-    //Here Right above we will add in the updateRecommendedAndSimilar
-    //updatewatchName(name);
-    //updatewatchType(type);
-    bookmarkInit();
-    if (type === "tv") {
-      //Package the History Check right Here be the optimal spot!
-      if (localStorage.getItem('watch-history')) {
-        var historyJson = JSON.parse(localStorage.getItem('watch-history'));
-        console.log(historyJson);
-        if (historyJson.tv.find(tvobj => parseInt(tvobj.id) === id)) {
-          var history = historyJson.tv.find(tvobj => parseInt(tvobj.id) === id);
-          document.cookie = "season=" + history.season + "; SameSite=strict; Secure; " + kia;
-          document.cookie = "episode=" + history.episode + "; SameSite=strict; Secure; " + kia;
-          updateTvContainer();
-          updateRecommendedAndSimilar();
-        } else { //Not Find so setting the season and episode to 1
-          document.cookie = "season=" + 1 + "; SameSite=strict; Secure; " + kia;
-          document.cookie = "episode=" + 1 + "; SameSite=strict; Secure; " + kia;
-          updateTvContainer();
-          updateRecommendedAndSimilar();
-        }
-      } else { //Not Find so setting the season and episode to 1
-        document.cookie = "season=" + 1 + "; SameSite=strict; Secure; " + kia;
-        document.cookie = "episode=" + 1 + "; SameSite=strict; Secure; " + kia;
-        updateTvContainer();
-        updateRecommendedAndSimilar();
-      }
-    } else {
-      updateMovieContainer();
-      updateRecommendedAndSimilar();
-    }
-    document.getElementById("tababout").checked = false;
-    document.getElementById("tabhome").checked = false;
-    document.getElementById("tabchannels").checked = false;
-    document.getElementById("tabmovies").checked = false;
-    document.getElementById("tabtvshows").checked = false;
-    document.getElementById("tabsearch").checked = false;
-    document.getElementById("tabwatch").checked = true;
-  }
-}
-
-async function updateRecommendedAndSimilar() {
-  var Id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-  var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-  if (Id && type) {
-    switch (type) {
-      case "tv":
-        fetch(`https://api.themoviedb.org/3/tv/${Id}/recommendations?language=en-US&page=1`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            total_pages = parseInt(data.total_pages);
-            document.getElementById("listofrecommended").innerHTML = "";
-            initializeaddbypage("recommended", total_pages);
-          }).catch(e => {
-          });
-
-        fetch(`https://api.themoviedb.org/3/tv/${Id}/similar?language=en-US&page=1`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            total_pages = parseInt(data.total_pages);
-            document.getElementById("listofsuggested").innerHTML = "";
-            initializeaddbypage("suggested", total_pages);
-          }).catch(e => {
-          });
-        break;
-
-      case "movie":
-        fetch(`https://api.themoviedb.org/3/movie/${Id}/recommendations?language=en-US&page=1`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            total_pages = parseInt(data.total_pages);
-            document.getElementById("listofrecommended").innerHTML = "";
-            initializeaddbypage("recommended", total_pages);
-          }).catch(e => {
-          });
-        fetch(`https://api.themoviedb.org/3/movie/${Id}/similar?language=en-US&page=1`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            total_pages = parseInt(data.total_pages);
-            document.getElementById("listofsuggested").innerHTML = "";
-            initializeaddbypage("suggested", total_pages);
-          }).catch(e => {
-          });
-        break;
-    }
-
-  }
-}
-
-async function tvaddbyPage(n, p) {
-  switch (n) {
-    case 1:
-      fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=${(p + 1)}&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            if (json.poster_path === null && json.backdrop_path === null) {
-            }
-            if (json.poster_path !== null) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${json.overview.substring(0, 200)}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("IMDBToptvlist").appendChild(newelement);
-            }
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case 2:
-      fetch(`https://api.themoviedb.org/3/trending/tv/week?page=${(p + 1)}`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            if (json.poster_path === null && json.backdrop_path === null) {
-            }
-            if (json.poster_path !== null) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${json.overview.substring(0, 200)}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("newesttvlist").appendChild(newelement);
-            }
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case 3:
-      fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&with_original_language=en`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                    <h3 class="card-title">${json.name}</h3> \
-                    <div class="card-content"> \
-                      <h3>Description</h3> \
-                      <p>${json.overview.substring(0, 200)}</p> \
-                    </div> \
-                    <div class="card-link-wrapper"> \
-                      <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                    </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("populartvlist").appendChild(newelement);
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case 20:
-      fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-
-            if (json.poster_path === null && json.backdrop_path === null) {
-
-            }
-            if (json.poster_path !== null) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                  console.log('FOUND BOOOKMARK');
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-              document.getElementById("IMDBTopmovielist").appendChild(newelement);
-            }
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case 21:
-      fetch(`https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=${(p + 1)}&with_original_language=en`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-            document.getElementById("popularmovielist").appendChild(newelement);
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case 22:
-      fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=${(p + 1)}&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            if (json.poster_path === null && json.backdrop_path === null) {
-
-            }
-            if (json.poster_path !== null) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                  console.log('FOUND BOOOKMARK');
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              //newelement.setAttribute("data-type", "movie");
-              //newelement.setAttribute("data-name", json.title);
-              //newelement.setAttribute("data-id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-              document.getElementById("newestmovielist").appendChild(newelement);
-
-              //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
-            }
-          }
-        }).catch(e => {
-        });
-      break;
-
-    case "recommended":
-      var Id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-      var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-      if (Id && type) {
-        switch (type) {
-          case "tv":
-            fetch(`https://api.themoviedb.org/3/tv/${Id}/recommendations?language=en-US&page=${(p + 1)}`, {
-              method: 'GET',
-              headers: {
-                'authorization': TMDB_TOKEN,
-                'content-type': 'application/json;charset=utf-8'
-              }
-            }).then((response) => response.json())
-              .then((data) => {
-                for (var json of data.results) {
-                  if (json.poster_path === null && json.backdrop_path === null) {
-                  }
-                  if (json.poster_path !== null) {
-                    const newelement = document.createElement("li");
-                    var bookmarksrc = "assets/bookmark.png";
-                    if (localStorage.getItem('bookmarks')) {
-                      if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                        bookmarksrc = "assets/bookmarkfilled.png";
-                        console.log('FOUND BOOOKMARK');
-                      }
-                    }
-
-                    if (json.original_language === "en" && json.origin_country.includes("US" || "UK")) {
-                      newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-                      newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                      newelement.setAttribute("id", json.id);
-                      newelement.setAttribute("class", "card");
-                      newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-                      document.getElementById("listofrecommended").appendChild(newelement);
-                    }
-                  }
-                }
-              }).catch(e => {
-              });
-            break;
-
-          case "movie":
-            fetch(`https://api.themoviedb.org/3/movie/${Id}/recommendations?language=en-US&page=${(p + 1)}`, {
-              method: 'GET',
-              headers: {
-                'authorization': TMDB_TOKEN,
-                'content-type': 'application/json;charset=utf-8'
-              }
-            }).then((response) => response.json())
-              .then((data) => {
-                for (var json of data.results) {
-                  if (json.poster_path === null && json.backdrop_path === null) {
-                  }
-                  if (json.poster_path !== null) {
-                    const newelement = document.createElement("li");
-                    var bookmarksrc = "assets/bookmark.png";
-                    if (localStorage.getItem('bookmarks')) {
-                      if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                        bookmarksrc = "assets/bookmarkfilled.png";
-                        console.log('FOUND BOOOKMARK');
-                      }
-                    }
-                    if (json.original_language === "en") {
-                      newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-                      newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                      newelement.setAttribute("id", json.id);
-                      newelement.setAttribute("class", "card");
-                      newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-                      document.getElementById("listofrecommended").appendChild(newelement);
-                    }
-                  }
-                }
-              }).catch(e => {
-              });
-            break;
-        }
-      }
-      break;
-
-    case "suggested":
-      var Id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-      var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
-      if (Id && type) {
-        switch (type) {
-          case "tv":
-            fetch(`https://api.themoviedb.org/3/tv/${Id}/similar?language=en-US&page=${(p + 1)}`, {
-              method: 'GET',
-              headers: {
-                'authorization': TMDB_TOKEN,
-                'content-type': 'application/json;charset=utf-8'
-              }
-            }).then((response) => response.json())
-              .then((data) => {
-                for (var json of data.results) {
-                  if (json.poster_path === null && json.backdrop_path === null) {
-                  }
-                  if (json.poster_path !== null) {
-                    const newelement = document.createElement("li");
-                    var bookmarksrc = "assets/bookmark.png";
-                    if (localStorage.getItem('bookmarks')) {
-                      if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                        bookmarksrc = "assets/bookmarkfilled.png";
-                        console.log('FOUND BOOOKMARK');
-                      }
-                    }
-                    if (json.original_language === "en" && json.origin_country.includes("US" || "UK")) {
-                      newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-                      newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                      newelement.setAttribute("id", json.id);
-                      newelement.setAttribute("class", "card");
-                      newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-                      document.getElementById("listofsuggested").appendChild(newelement);
-                    }
-                  }
-                }
-              }).catch(e => {
-              });
-            break;
-
-          case "movie":
-            fetch(`https://api.themoviedb.org/3/movie/${Id}/similar?language=en-US&page=${(p + 1)}`, {
-              method: 'GET',
-              headers: {
-                'authorization': TMDB_TOKEN,
-                'content-type': 'application/json;charset=utf-8'
-              }
-            }).then((response) => response.json())
-              .then((data) => {
-                for (var json of data.results) {
-                  if (json.poster_path === null && json.backdrop_path === null) {
-                  }
-                  if (json.poster_path !== null) {
-                    const newelement = document.createElement("li");
-                    var bookmarksrc = "assets/bookmark.png";
-                    if (localStorage.getItem('bookmarks')) {
-                      if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                        bookmarksrc = "assets/bookmarkfilled.png";
-                        console.log('FOUND BOOOKMARK');
-                      }
-                    }
-                    if (json.original_language === "en") {
-                      newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-                      newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                      newelement.setAttribute("id", json.id);
-                      newelement.setAttribute("class", "card");
-                      newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-                      document.getElementById("listofsuggested").appendChild(newelement);
-                    }
-                  }
-                }
-              }).catch(e => {
-              });
-            break;
-        }
-      }
-      break;
-
-    case 420:
-      fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          for (var json of data.results) {
-            if (json.poster_path === null && json.backdrop_path === null) {
-            }
-            if (json.poster_path !== null) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                  console.log('FOUND BOOOKMARK');
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-              document.getElementById("stonermovielist").appendChild(newelement);
-            }
-          }
-        }).catch(e => {
-        });
-      break;
-  }
-}
-
-async function initializeaddbypage(n, t_p) {
-  for (var p = 0; t_p > p; p++) {
-    if (p < 50) {
-      tvaddbyPage(n, p);
-      await timer(100);
-    }
-    if (p >= 51) {
-      break;
-    }
-  }
-  return;
-}
-
-async function initializeaddbypagestoner(n, t_p) {
-  for (var p = 0; t_p > p; p++) {
-    if (p < 100) {
-      tvaddbyPage(n, p);
-      await timer(100);
-    }
-    if (p >= 101) {
-      break;
-    }
-  }
-  return;
-}
-
-//Show all Button Handler!
-async function tvshowAll(n, cb) {
-  var total_pages = 1;
-  //First we clear the already existing list! then we add to it!
-  switch (n) {
-    case 1:
-      document.getElementById("IMDBToptvlist").innerHTML = "";
-      fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          //const timer = ms => new Promise(res => setTimeout(res, ms));
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(1, total_pages);
-          }
-
-        }).catch(e => {
-        });
-      break;
-    case 2:
-      document.getElementById("newesttvlist").innerHTML = "";
-      fetch(`https://api.themoviedb.org/3/trending/tv/week?page=1`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(2, total_pages);
-          }
-        }).catch(e => {
-        });
-      break;
-    case 3:
-      document.getElementById("populartvlist").innerHTML = "";
-      fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(3, total_pages);
-          }
-        }).catch(e => {
-        });
-      break;
-    case 20:
-      document.getElementById("IMDBTopmovielist").innerHTML = "";
-      fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(20, total_pages);
-          }
-        }).catch(e => {
-        });
-      break;
-    case 21:
-      fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(21, total_pages);
-          }
-
-        }).catch(e => {
-        });
-      break;
-    case 22:
-      document.getElementById("newestmovielist").innerHTML = "";
-      fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
-        method: 'GET',
-        headers: {
-          'authorization': TMDB_TOKEN,
-          'content-type': 'application/json;charset=utf-8'
-        }
-      }).then((response) => response.json())
-        .then((data) => {
-          total_pages = parseInt(data.total_pages);
-          if (cb.checked) {
-            initializeaddbypage(22, total_pages);
-          }
-        }).catch(e => {
-        });
-      break;
-  }
-  //Here we clear a list if its not checked!
-  if (!cb.checked) {
-    switch (n) {
-      case 1:
-        fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US', {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-              if (json.poster_path === null && json.backdrop_path === null) {
-              }
-              if (json.poster_path !== null) {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                            <h3 class="card-title">${json.name}</h3> \
-                            <div class="card-content"> \
-                              <h3>Description</h3> \
-                              <p>${json.overview.substring(0, 200)}</p> \
-                            </div> \
-                            <div class="card-link-wrapper"> \
-                              <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                            </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-                document.getElementById("IMDBToptvlist").appendChild(newelement);
-              }
-            }
-          }).catch(e => {
-          });
-        break;
-      case 2:
-        fetch('https://api.themoviedb.org/3/trending/tv/week', {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-              if (json.poster_path === null && json.backdrop_path === null) {
-              }
-              if (json.poster_path !== null) {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                            <h3 class="card-title">${json.name}</h3> \
-                            <div class="card-content"> \
-                              <h3>Description</h3> \
-                              <p>${json.overview.substring(0, 200)}</p> \
-                            </div> \
-                            <div class="card-link-wrapper"> \
-                              <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                            </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-                document.getElementById("newesttvlist").appendChild(newelement);
-              }
-            }
-          }).catch(e => {
-          });
-        break;
-      case 3:
-        fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en', {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                  console.log('FOUND BOOOKMARK');
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                            <h3 class="card-title">${json.name}</h3> \
-                            <div class="card-content"> \
-                              <h3>Description</h3> \
-                              <p>${json.overview.substring(0, 200)}</p> \
-                            </div> \
-                            <div class="card-link-wrapper"> \
-                              <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                            </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-              document.getElementById("populartvlist").appendChild(newelement);
-            }
-          }).catch(e => {
-          });
-        break;
-
-      case 20:
-        document.getElementById("IMDBTopmovielist").innerHTML = "";
-        fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-
-              if (json.poster_path === null && json.backdrop_path === null) {
-
-              }
-              if (json.poster_path !== null) {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-                document.getElementById("IMDBTopmovielist").appendChild(newelement);
-              }
-            }
-          }).catch(e => {
-          });
-        break;
-      case 21:
-        document.getElementById("popularmovielist").innerHTML = "";
-        fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-              const newelement = document.createElement("li");
-              var bookmarksrc = "assets/bookmark.png";
-              if (localStorage.getItem('bookmarks')) {
-                if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                  bookmarksrc = "assets/bookmarkfilled.png";
-                  console.log('FOUND BOOOKMARK');
-                }
-              }
-              newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-              newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-              newelement.setAttribute("id", json.id);
-              newelement.setAttribute("class", "card");
-              newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-              document.getElementById("popularmovielist").appendChild(newelement);
-            }
-          }).catch(e => {
-          });
-        break;
-      case 22:
-        document.getElementById("newestmovielist").innerHTML = "";
-        fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
-          method: 'GET',
-          headers: {
-            'authorization': TMDB_TOKEN,
-            'content-type': 'application/json;charset=utf-8'
-          }
-        }).then((response) => response.json())
-          .then((data) => {
-            for (var json of data.results) {
-              if (json.poster_path === null && json.backdrop_path === null) { }
-              if (json.poster_path !== null) {
-                const newelement = document.createElement("li");
-                var bookmarksrc = "assets/bookmark.png";
-                if (localStorage.getItem('bookmarks')) {
-                  if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                    bookmarksrc = "assets/bookmarkfilled.png";
-                    console.log('FOUND BOOOKMARK');
-                  }
-                }
-                newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-                newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-                newelement.setAttribute("id", json.id);
-                //newelement.setAttribute("data-type", "movie");
-                //newelement.setAttribute("data-name", json.title);
-                //newelement.setAttribute("data-id", json.id);
-                newelement.setAttribute("class", "card");
-                newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-                document.getElementById("newestmovielist").appendChild(newelement);
-
-                //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
-              }
-            }
-          }).catch(e => {
-          });
-        break;
-    }
-  }
-}
-
-async function minimize(n, cb) {
-  if (cb.checked) {
-    switch (n) {
-      case 1:
-        document.getElementById("MostPopularTV").setAttribute('style', 'display: none');
-        break;
-      case 2:
-        document.getElementById("IMDBTopTV").setAttribute('style', 'display: none');
-        break;
-      case 3:
-        document.getElementById("NewestTV").setAttribute('style', 'display: none');
-        break;
-
-      case 20:
-        document.getElementById("MostPopularMovie").setAttribute('style', 'display: none');
-        break;
-      case 21:
-        document.getElementById("IMDBTopMovie").setAttribute('style', 'display: none');
-        break;
-      case 22:
-        document.getElementById("NewestMovie").setAttribute('style', 'display: none');
-        break;
-      case 23:
-        document.getElementById("StonerMovie").setAttribute('style', 'display: none');
-        break
-
-      case 420:
-        document.getElementById("StonerTV").setAttribute('style', 'display: none');
-        break;
-      case "bookmark":
-        document.getElementById("bookmarkContainerAll").setAttribute('style', 'display: none; padding-bottom: 0rem;');
-        document.getElementById("homeBookmarksDiv").setAttribute('style', 'padding-bottom: 0rem');
-        break;
-      case "watchHistory":
-        document.getElementById("watchHistory").setAttribute('style', 'display: none; padding-bottom: 0rem;');
-        document.getElementById("homeWatchDiv").setAttribute('style', 'padding-bottom: 0rem');
-        break;
-    }
-  } else {
-    switch (n) {
-      case 1:
-        document.getElementById("MostPopularTV").removeAttribute('style');
-        break;
-      case 2:
-        document.getElementById("IMDBTopTV").removeAttribute('style');
-        break;
-      case 3:
-        document.getElementById("NewestTV").removeAttribute('style');
-        break;
-
-      case 20:
-        document.getElementById("MostPopularMovie").removeAttribute('style');
-        break;
-      case 21:
-        document.getElementById("IMDBTopMovie").removeAttribute('style');
-        break;
-      case 22:
-        document.getElementById("NewestMovie").removeAttribute('style');
-        break;
-      case 23:
-        document.getElementById("StonerMovie").removeAttribute('style');
-        break
-
-      case 420:
-        document.getElementById("StonerTV").removeAttribute('style');
-        break;
-      case "bookmark":
-        document.getElementById("bookmarkContainerAll").removeAttribute('style');
-        document.getElementById("homeBookmarksDiv").removeAttribute('style');
-        document.getElementById("bookmarkMinimize").removeAttribute('checked');
-        break;
-      case "watchHistory":
-        document.getElementById("watchHistory").removeAttribute('style');
-        document.getElementById("homeWatchDiv").removeAttribute('style');
-        document.getElementById("watchHistoryMinimize").removeAttribute('checked');
-        break;
-    }
-  }
-}
-
-function movieinitexample() {
-  try {
-    fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-
-          if (json.poster_path === null && json.backdrop_path === null) {
-
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-            document.getElementById("IMDBTopmovielist").appendChild(newelement);
-          }
-        }
-      }).catch(e => {
-      });
-
-    fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${currentYear}-02-14`, {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        console.log(data);
-        for (var json of data.results) {
-          if (json.poster_path === null && json.backdrop_path === null) {
-
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            //newelement.setAttribute("data-type", "movie");
-            //newelement.setAttribute("data-name", json.title);
-            //newelement.setAttribute("data-id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-            document.getElementById("newestmovielist").appendChild(newelement);
-
-            //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
-          }
-        }
-      }).catch(e => {
-      });
-
-    fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-          const newelement = document.createElement("li");
-          var bookmarksrc = "assets/bookmark.png";
-          if (localStorage.getItem('bookmarks')) {
-            if (JSON.parse(localStorage.getItem('bookmarks')).movies.find(tree => parseInt(tree) === parseInt(json.id))) {
-              bookmarksrc = "assets/bookmarkfilled.png";
-              console.log('FOUND BOOOKMARK');
-            }
-          }
-          newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="movie" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.title}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.release_date.split("-")[0]}</p> \
-                </div>`
-          newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-          newelement.setAttribute("id", json.id);
-          newelement.setAttribute("class", "card");
-          newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
-          document.getElementById("popularmovielist").appendChild(newelement);
-        }
-      }).catch(e => {
-      });
-  } catch (e) {
-    console.log(e);
-  }
-}
-
-//Fetch the Highest Rated TV Shows! first 20!
-function tvshowinitexample() {
-  try {
-    fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-
-          if (json.poster_path === null && json.backdrop_path === null) {
-
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("IMDBToptvlist").appendChild(newelement);
-          }
-        }
-      }).catch(e => {
-      });
-
-    fetch('https://api.themoviedb.org/3/trending/tv/week', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-          if (json.poster_path === null && json.backdrop_path === null) {
-
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            /*if (BookmarksJson){
-            for (var js of BookmarksJson){
-             if (parseInt(js.id) === parseInt(json.id)){
-               console.log("Bookmark found!");
-               bookmarksrc = "assets/bookmarkfilled.png";
-               
-             
-            }*/
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("data-type", "tv");
-            newelement.setAttribute("data-name", json.name);
-            newelement.setAttribute("data-id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("newesttvlist").appendChild(newelement);
-
-            //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
-          }
-        }
-      }).catch(e => {
-      });
-    fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-          const newelement = document.createElement("li");
-          var bookmarksrc = "assets/bookmark.png";
-          if (localStorage.getItem('bookmarks')) {
-            if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-              bookmarksrc = "assets/bookmarkfilled.png";
-              console.log('FOUND BOOOKMARK');
-            }
-          }
-          newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-          newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-          newelement.setAttribute("id", json.id);
-          newelement.setAttribute("class", "card");
-          newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-          document.getElementById("populartvlist").appendChild(newelement);
-        }
-      }).catch(e => {
-      });
-  } catch (e) {
-    console.log(e);
-  }
-}
-
-function movieinitstonerexample() {
-  try {
-    fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        total_pages = parseInt(data.total_pages);
-        initializeaddbypagestoner(420, total_pages);
-      }).catch(e => {
-      });
-    fetch('https://api.themoviedb.org/3/genre/movie/list', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        console.log('Movie Genres:', data);
-      }).catch(e => {
-      });
-  } catch (e) {
-    console.log(e);
-  }
-}
-
-function tvshowinitstonerexample() {
-  try {
-    fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-          if (json.poster_path === null && json.backdrop_path === null) {
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-4-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv");`);
-            document.getElementById("stonertvlist").appendChild(newelement);
-          }
-        }
-      }).catch(e => {
-      });
-
-
-    fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=2&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-        for (var json of data.results) {
-          if (json.poster_path === null && json.backdrop_path === null) {
-
-          }
-          if (json.poster_path !== null) {
-            const newelement = document.createElement("li");
-            var bookmarksrc = "assets/bookmark.png";
-            if (localStorage.getItem('bookmarks')) {
-              if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
-                bookmarksrc = "assets/bookmarkfilled.png";
-                console.log('FOUND BOOOKMARK');
-              }
-            }
-            newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-5-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
-                <h3 class="card-title">${json.name}</h3> \
-                <div class="card-content"> \
-                  <h3>Description</h3> \
-                  <p>${json.overview.substring(0, 200)}</p> \
-                </div> \
-                <div class="card-link-wrapper"> \
-                  <p class="card-link">${json.first_air_date.split("-")[0]}</p> \
-                </div>`
-            newelement.setAttribute("style", `background:url('https://image.tmdb.org/t/p/original${json.poster_path}'); background-repeat: no-repeat; background-size: cover; background-position: center;`);
-            newelement.setAttribute("id", json.id);
-            newelement.setAttribute("class", "card");
-            newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.name}", "tv")`);
-            document.getElementById("stonertvlist").appendChild(newelement);
-          }
-        }
-      }).catch(e => {
-        return;
-      });
-    fetch('https://api.themoviedb.org/3/genre/tv/list', {
-      method: 'GET',
-      headers: {
-        'authorization': TMDB_TOKEN,
-        'content-type': 'application/json;charset=utf-8'
-      }
-    }).then((response) => response.json())
-      .then((data) => {
-      }).catch(e => {
-      });
-  } catch (e) {
-    console.log(e);
-  }
-}
-
-// === Genre Channels ===
-const GENRE_MAP = {
-  28: 'action', 35: 'comedy', 18: 'drama', 27: 'horror',
-  878: 'scifi', 16: 'animation', 99: 'documentary', 10749: 'romance'
+const TMDB_BASE = 'https://api.themoviedb.org/3';
+const IMG_BASE = 'https://image.tmdb.org/t/p';
+
+const SERVERS = [
+  { name: 'VidSrc', movieUrl: (id) => `https://vidsrc.sh/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidsrc.sh/embed/tv/${id}/${s}/${e}` },
+  { name: 'EmbedWave', movieUrl: (id) => `https://embedwave.cc/embed/movie/${id}`, tvUrl: (id, s, e) => `https://embedwave.cc/embed/tv/${id}/${s}/${e}` },
+  { name: 'VidCore', movieUrl: (id) => `https://vidcore.org/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidcore.org/embed/tv/${id}/${s}/${e}` },
+  { name: 'AutoEmbed', movieUrl: (id) => `https://autoembed.me/movie/tmdb/${id}`, tvUrl: (id, s, e) => `https://autoembed.me/tv/tmdb/${id}-${s}-${e}` },
+  { name: 'Viduki', movieUrl: (id) => `https://www.viduki.net/1/movie/${id}`, tvUrl: (id, s, e) => `https://www.viduki.net/1/tv/${id}/${s}/${e}` },
+  { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
+];
+
+const MOVIE_GENRES = {
+  28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime',
+  99: 'Documentary', 18: 'Drama', 10751: 'Family', 14: 'Fantasy', 36: 'History',
+  27: 'Horror', 10402: 'Music', 9648: 'Mystery', 10749: 'Romance',
+  878: 'Sci-Fi', 53: 'Thriller', 10752: 'War', 37: 'Western'
 };
 
-function loadGenreChannels() {
-  Object.entries(GENRE_MAP).forEach(function([genreId, name]) {
-    var listEl = document.getElementById('genre-' + name + '-list');
-    if (!listEl) return;
-    fetch('https://api.themoviedb.org/3/discover/movie?with_genres=' + genreId + '&sort_by=popularity.desc&page=1', {
-      method: 'GET',
-      headers: tmdbHeaders()
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      listEl.innerHTML = '';
-      (data.results || []).slice(0, 12).forEach(function(movie) {
-        var poster = movie.poster_path
-          ? 'https://image.tmdb.org/t/p/w300' + movie.poster_path
-          : '';
-        if (!poster) return;
-        var li = document.createElement('li');
-        li.className = 'card';
-        li.setAttribute('data-id', movie.id);
-        li.setAttribute('data-type', 'movie');
-        li.onclick = function() { cardclicked(movie.id, movie.title, 'movie'); };
-        li.innerHTML = '<img src="' + poster + '" alt="' + (movie.title || '').replace(/"/g, '&quot;') + '" loading="lazy"><p>' + (movie.title || '') + '</p>';
-        listEl.appendChild(li);
-      });
-    })
-    .catch(function() {});
+const TV_GENRES = {
+  10759: 'Action & Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime',
+  99: 'Documentary', 18: 'Drama', 10751: 'Family', 10762: 'Kids', 9648: 'Mystery',
+  10764: 'Reality', 10765: 'Sci-Fi & Fantasy', 10768: 'War & Politics', 37: 'Western'
+};
+
+let currentServer = 0;
+let currentPage = 'home';
+let moviePage = 1;
+let showPage = 1;
+let searchTimeout = null;
+
+window.open = function() { return null; };
+window.alert = function() { return true; };
+
+// ===== TMDB API =====
+
+async function tmdbFetch(endpoint, params) {
+  const url = new URL(TMDB_BASE + endpoint);
+  url.searchParams.set('language', 'en-US');
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
+    }
+  }
+  const res = await fetch(url, { headers: { accept: 'application/json', authorization: TMDB_TOKEN } });
+  if (!res.ok) throw new Error('TMDB ' + res.status);
+  return res.json();
+}
+
+// ===== SPA ROUTER =====
+
+function navigate(page, data) {
+  document.querySelectorAll('[data-page]').forEach(function(el) { el.classList.remove('active'); });
+  var target = document.querySelector('[data-page="' + page + '"]');
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('.nav-link').forEach(function(link) {
+    link.classList.toggle('active', link.dataset.page === page);
+  });
+
+  currentPage = page;
+  window.scrollTo(0, 0);
+
+  if (page === 'home' && !target.dataset.loaded) loadHome();
+  if (page === 'movies' && !target.dataset.loaded) loadMovies();
+  if (page === 'shows' && !target.dataset.loaded) loadShows();
+  if (page === 'mylist') loadMyList();
+  if (page === 'detail') loadDetail(data.id, data.type);
+  if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode);
+}
+
+// ===== HOME PAGE =====
+
+async function loadHome() {
+  var page = document.querySelector('[data-page="home"]');
+  page.dataset.loaded = 'true';
+  showLoading(true);
+
+  try {
+    var trending = await tmdbFetch('/trending/all/week');
+    if (trending.results.length) {
+      var hero = trending.results[Math.floor(Math.random() * Math.min(5, trending.results.length))];
+      setHeroBanner(hero);
+    }
+    populateCarousel('carousel-trending', trending.results);
+
+    var results = await Promise.all([
+      tmdbFetch('/movie/popular'),
+      tmdbFetch('/tv/popular'),
+      tmdbFetch('/movie/top_rated'),
+      tmdbFetch('/tv/top_rated'),
+      tmdbFetch('/movie/upcoming')
+    ]);
+
+    populateCarousel('carousel-popular-movies', results[0].results, 'movie');
+    populateCarousel('carousel-popular-tv', results[1].results, 'tv');
+    populateCarousel('carousel-top-rated', results[2].results, 'movie');
+    populateCarousel('carousel-top-rated-tv', results[3].results, 'tv');
+    populateCarousel('carousel-upcoming', results[4].results, 'movie');
+
+    initScrollButtons();
+  } catch (err) {
+    console.error('Failed to load home:', err);
+  }
+
+  showLoading(false);
+}
+
+function setHeroBanner(item) {
+  var banner = document.getElementById('hero-banner');
+  var type = item.media_type || (item.title ? 'movie' : 'tv');
+  var title = item.title || item.name;
+  if (item.backdrop_path) {
+    banner.style.backgroundImage = 'url(' + IMG_BASE + '/original' + item.backdrop_path + ')';
+  }
+  banner.querySelector('.hero-title').textContent = title;
+  banner.querySelector('.hero-overview').textContent = item.overview || '';
+  banner.querySelector('.btn-play').onclick = function() { navigate('watch', { id: item.id, type: type }); };
+  banner.querySelector('.btn-mylist').onclick = function() {
+    toggleBookmark(item.id, type, title, item.poster_path);
+  };
+}
+
+// ===== CAROUSELS =====
+
+function populateCarousel(containerId, items, defaultType) {
+  var track = document.querySelector('#' + containerId + ' .carousel-track');
+  if (!track) return;
+  track.innerHTML = '';
+  items.forEach(function(item) {
+    var type = defaultType || item.media_type || (item.title ? 'movie' : 'tv');
+    track.appendChild(createCard(item, type));
   });
 }
 
-// === Report System ===
-function reportContent() {
-  var modal = document.getElementById('reportModal');
-  if (modal) modal.style.display = 'flex';
+function createCard(item, type) {
+  var card = document.createElement('div');
+  card.className = 'card';
+  var title = item.title || item.name || '';
+  var year = (item.release_date || item.first_air_date || '').substring(0, 4);
+  var rating = item.vote_average ? item.vote_average.toFixed(1) : '';
+  var poster = item.poster_path ? IMG_BASE + '/w342' + item.poster_path : 'assets/logos/TabLogo.png';
+
+  var html = '';
+  if (rating && parseFloat(rating) > 0) html += '<span class="card-rating">' + rating + '</span>';
+  html += '<img src="' + poster + '" alt="' + escapeHtml(title) + '" loading="lazy">';
+  html += '<div class="card-info">';
+  html += '<div class="card-title">' + escapeHtml(title) + '</div>';
+  html += '<div class="card-meta">' + year + (type === 'tv' ? ' · TV' : '') + '</div>';
+  html += '</div>';
+  card.innerHTML = html;
+
+  card.onclick = function() { navigate('detail', { id: item.id, type: type }); };
+  return card;
 }
 
-function closeReportModal() {
-  var modal = document.getElementById('reportModal');
-  if (modal) modal.style.display = 'none';
-  var sel = document.getElementById('reportReason');
-  if (sel) sel.value = '';
-  var txt = document.getElementById('reportDetails');
-  if (txt) txt.value = '';
+function initScrollButtons() {
+  document.querySelectorAll('.carousel-wrapper').forEach(function(wrapper) {
+    var track = wrapper.querySelector('.carousel-track');
+    var left = wrapper.querySelector('.scroll-left');
+    var right = wrapper.querySelector('.scroll-right');
+    if (left) left.onclick = function() { track.scrollBy({ left: -track.clientWidth * 0.8, behavior: 'smooth' }); };
+    if (right) right.onclick = function() { track.scrollBy({ left: track.clientWidth * 0.8, behavior: 'smooth' }); };
+  });
+}
+
+// ===== MOVIES PAGE =====
+
+async function loadMovies(reset) {
+  var page = document.querySelector('[data-page="movies"]');
+  if (reset) {
+    moviePage = 1;
+    document.getElementById('movies-grid').innerHTML = '';
+  }
+  page.dataset.loaded = 'true';
+  showLoading(true);
+
+  try {
+    var genre = document.getElementById('movie-genre-filter').value;
+    var year = document.getElementById('movie-year-filter').value;
+    var sort = document.getElementById('movie-sort-filter').value || 'popularity.desc';
+
+    var params = { page: moviePage, sort_by: sort, 'vote_count.gte': sort === 'vote_average.desc' ? 200 : undefined };
+    if (genre) params.with_genres = genre;
+    if (year) params.primary_release_year = year;
+
+    var data = await tmdbFetch('/discover/movie', params);
+    var grid = document.getElementById('movies-grid');
+    data.results.forEach(function(item) { grid.appendChild(createCard(item, 'movie')); });
+    moviePage++;
+    document.getElementById('movies-load-more').classList.toggle('hidden', moviePage > data.total_pages);
+  } catch (err) {
+    console.error('Failed to load movies:', err);
+  }
+
+  showLoading(false);
+}
+
+// ===== SHOWS PAGE =====
+
+async function loadShows(reset) {
+  var page = document.querySelector('[data-page="shows"]');
+  if (reset) {
+    showPage = 1;
+    document.getElementById('shows-grid').innerHTML = '';
+  }
+  page.dataset.loaded = 'true';
+  showLoading(true);
+
+  try {
+    var genre = document.getElementById('show-genre-filter').value;
+    var year = document.getElementById('show-year-filter').value;
+    var sort = document.getElementById('show-sort-filter').value || 'popularity.desc';
+
+    var params = { page: showPage, sort_by: sort, 'vote_count.gte': sort === 'vote_average.desc' ? 100 : undefined };
+    if (genre) params.with_genres = genre;
+    if (year) params.first_air_date_year = year;
+
+    var data = await tmdbFetch('/discover/tv', params);
+    var grid = document.getElementById('shows-grid');
+    data.results.forEach(function(item) { grid.appendChild(createCard(item, 'tv')); });
+    showPage++;
+    document.getElementById('shows-load-more').classList.toggle('hidden', showPage > data.total_pages);
+  } catch (err) {
+    console.error('Failed to load shows:', err);
+  }
+
+  showLoading(false);
+}
+
+// ===== SEARCH =====
+
+function openSearch() {
+  document.getElementById('search-overlay').classList.add('active');
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-input').focus();
+  document.getElementById('search-results').innerHTML = '';
+}
+
+function closeSearch() {
+  document.getElementById('search-overlay').classList.remove('active');
+}
+
+async function handleSearch(query) {
+  if (!query || query.length < 2) {
+    document.getElementById('search-results').innerHTML = '';
+    return;
+  }
+  try {
+    var data = await tmdbFetch('/search/multi', { query: query });
+    var container = document.getElementById('search-results');
+    container.innerHTML = '';
+    data.results
+      .filter(function(r) { return r.media_type === 'movie' || r.media_type === 'tv'; })
+      .forEach(function(item) {
+        var card = createCard(item, item.media_type);
+        card.onclick = function() {
+          closeSearch();
+          navigate('detail', { id: item.id, type: item.media_type });
+        };
+        container.appendChild(card);
+      });
+  } catch (err) {
+    console.error('Search failed:', err);
+  }
+}
+
+// ===== DETAIL PAGE =====
+
+async function loadDetail(id, type) {
+  showLoading(true);
+
+  try {
+    var results = await Promise.all([
+      tmdbFetch('/' + type + '/' + id),
+      tmdbFetch('/' + type + '/' + id + '/credits'),
+      tmdbFetch('/' + type + '/' + id + '/videos'),
+      tmdbFetch('/' + type + '/' + id + '/recommendations')
+    ]);
+
+    var details = results[0];
+    var credits = results[1];
+    var videos = results[2];
+    var recommendations = results[3];
+
+    // Backdrop
+    var backdrop = document.getElementById('detail-backdrop');
+    backdrop.style.backgroundImage = details.backdrop_path
+      ? 'url(' + IMG_BASE + '/original' + details.backdrop_path + ')' : 'none';
+
+    // Poster
+    document.getElementById('detail-poster').src = details.poster_path
+      ? IMG_BASE + '/w500' + details.poster_path : 'assets/logos/TabLogo.png';
+
+    // Info
+    document.getElementById('detail-title').textContent = details.title || details.name;
+    document.getElementById('detail-overview').textContent = details.overview || '';
+
+    // Meta
+    var year = (details.release_date || details.first_air_date || '').substring(0, 4);
+    var rating = details.vote_average ? '⭐ ' + details.vote_average.toFixed(1) : '';
+    var runtime = details.runtime ? details.runtime + ' min' : '';
+    var seasons = details.number_of_seasons ? details.number_of_seasons + ' Season' + (details.number_of_seasons > 1 ? 's' : '') : '';
+    var metaParts = [year, rating, runtime || seasons].filter(Boolean);
+    document.getElementById('detail-meta').innerHTML = metaParts.map(function(t) { return '<span>' + t + '</span>'; }).join('');
+
+    // Genres
+    var genresEl = document.getElementById('detail-genres');
+    genresEl.innerHTML = (details.genres || []).map(function(g) { return '<span class="genre-tag">' + g.name + '</span>'; }).join('');
+
+    // Additional
+    var director = credits.crew ? credits.crew.find(function(c) { return c.job === 'Director'; }) : null;
+    var additional = document.getElementById('detail-additional');
+    var addHtml = '';
+    if (director) addHtml += '<p><strong>Director:</strong> ' + escapeHtml(director.name) + '</p>';
+    if (details.spoken_languages && details.spoken_languages.length) {
+      addHtml += '<p><strong>Language:</strong> ' + details.spoken_languages.map(function(l) { return l.english_name; }).join(', ') + '</p>';
+    }
+    if (details.production_companies && details.production_companies.length) {
+      addHtml += '<p><strong>Production:</strong> ' + details.production_companies.map(function(c) { return escapeHtml(c.name); }).join(', ') + '</p>';
+    }
+    additional.innerHTML = addHtml;
+
+    // Play button
+    document.getElementById('detail-play-btn').onclick = function() { navigate('watch', { id: id, type: type }); };
+
+    // Bookmark button
+    var bookmarkBtn = document.getElementById('detail-bookmark-btn');
+    var isBookmarked = getBookmarks().some(function(b) { return b.id == id && b.type === type; });
+    bookmarkBtn.textContent = isBookmarked ? '✓ In My List' : '+ My List';
+    bookmarkBtn.onclick = function() {
+      toggleBookmark(id, type, details.title || details.name, details.poster_path);
+      var now = getBookmarks().some(function(b) { return b.id == id && b.type === type; });
+      bookmarkBtn.textContent = now ? '✓ In My List' : '+ My List';
+    };
+
+    // Report button
+    document.getElementById('detail-report-btn').onclick = function() { openReport(id, type); };
+
+    // Cast
+    var castTrack = document.querySelector('#detail-cast .cast-track');
+    castTrack.innerHTML = '';
+    (credits.cast || []).slice(0, 20).forEach(function(actor) {
+      var castCard = document.createElement('div');
+      castCard.className = 'cast-card';
+      castCard.innerHTML =
+        '<img src="' + (actor.profile_path ? IMG_BASE + '/w185' + actor.profile_path : 'assets/logos/TabLogo.png') + '" alt="' + escapeHtml(actor.name) + '">' +
+        '<div class="cast-name">' + escapeHtml(actor.name) + '</div>' +
+        '<div class="cast-character">' + escapeHtml(actor.character || '') + '</div>';
+      castTrack.appendChild(castCard);
+    });
+
+    // Trailers
+    var trailerContainer = document.querySelector('#detail-trailers .trailer-track');
+    trailerContainer.innerHTML = '';
+    var trailers = (videos.results || []).filter(function(v) {
+      return v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser');
+    }).slice(0, 4);
+    trailers.forEach(function(v) {
+      var el = document.createElement('div');
+      el.className = 'trailer-card';
+      el.innerHTML = '<iframe src="https://www.youtube.com/embed/' + v.key + '" frameborder="0" allowfullscreen loading="lazy"></iframe>' +
+        '<p>' + escapeHtml(v.name) + '</p>';
+      trailerContainer.appendChild(el);
+    });
+    document.getElementById('detail-trailers').classList.toggle('hidden', trailers.length === 0);
+
+    // Recommendations
+    if (recommendations.results && recommendations.results.length) {
+      populateCarousel('detail-recommendations', recommendations.results, type);
+      initScrollButtons();
+    }
+
+    window._currentDetail = { id: id, type: type, details: details };
+  } catch (err) {
+    console.error('Failed to load detail:', err);
+  }
+
+  showLoading(false);
+}
+
+// ===== WATCH PAGE =====
+
+async function loadWatch(id, type, season, episode) {
+  season = season || 1;
+  episode = episode || 1;
+  showLoading(true);
+
+  try {
+    var player = document.getElementById('video-player');
+    updatePlayerSrc(player, id, type, season, episode);
+
+    // Server buttons
+    var serverContainer = document.getElementById('server-selector');
+    serverContainer.innerHTML = '<h3>Servers</h3><div class="server-buttons"></div>';
+    var btnContainer = serverContainer.querySelector('.server-buttons');
+    SERVERS.forEach(function(s, i) {
+      var btn = document.createElement('button');
+      btn.className = 'server-btn' + (i === currentServer ? ' active' : '');
+      btn.textContent = s.name;
+      btn.onclick = function() {
+        currentServer = i;
+        localStorage.setItem('preferred-server', i);
+        serverContainer.querySelectorAll('.server-btn').forEach(function(b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        updatePlayerSrc(player, id, type, season, episode);
+        updateSettingsRadio();
+      };
+      btnContainer.appendChild(btn);
+    });
+
+    // TV season/episode selectors
+    var seasonContainer = document.getElementById('season-selector');
+    var episodeContainer = document.getElementById('episode-selector');
+
+    if (type === 'tv') {
+      seasonContainer.classList.remove('hidden');
+      episodeContainer.classList.remove('hidden');
+
+      var details = (window._currentDetail && window._currentDetail.details && window._currentDetail.id == id)
+        ? window._currentDetail.details
+        : await tmdbFetch('/tv/' + id);
+
+      seasonContainer.innerHTML = '<h3>Seasons</h3><div class="season-buttons"></div>';
+      var seasonBtns = seasonContainer.querySelector('.season-buttons');
+      var numSeasons = details.number_of_seasons || 1;
+      for (var s = 1; s <= numSeasons; s++) {
+        (function(sNum) {
+          var btn = document.createElement('button');
+          btn.className = 'season-btn' + (sNum === parseInt(season) ? ' active' : '');
+          btn.textContent = 'Season ' + sNum;
+          btn.onclick = function() {
+            seasonBtns.querySelectorAll('.season-btn').forEach(function(b) { b.classList.remove('active'); });
+            btn.classList.add('active');
+            loadEpisodes(id, sNum, episodeContainer, player);
+          };
+          seasonBtns.appendChild(btn);
+        })(s);
+      }
+
+      await loadEpisodes(id, season, episodeContainer, player);
+    } else {
+      seasonContainer.classList.add('hidden');
+      episodeContainer.classList.add('hidden');
+    }
+
+    // Watch history
+    var title = '';
+    if (window._currentDetail && window._currentDetail.details) {
+      title = window._currentDetail.details.title || window._currentDetail.details.name || '';
+    }
+    addToHistory(id, type, title);
+
+    setCookie('watchId', id);
+    setCookie('watchType', type);
+    if (type === 'tv') {
+      setCookie('season', season);
+      setCookie('episode', episode);
+    }
+
+    // Recommendations
+    try {
+      var recs = await tmdbFetch('/' + type + '/' + id + '/recommendations');
+      if (recs.results && recs.results.length) {
+        populateCarousel('watch-recommendations', recs.results, type);
+        initScrollButtons();
+      }
+    } catch (e) {}
+
+  } catch (err) {
+    console.error('Failed to load watch:', err);
+  }
+
+  showLoading(false);
+}
+
+async function loadEpisodes(id, season, container, player) {
+  try {
+    var seasonData = await tmdbFetch('/tv/' + id + '/season/' + season);
+    container.innerHTML = '<h3>Episodes</h3><div class="episode-buttons"></div>';
+    var btnContainer = container.querySelector('.episode-buttons');
+    (seasonData.episodes || []).forEach(function(ep) {
+      var btn = document.createElement('button');
+      btn.className = 'episode-btn';
+      var epName = ep.name || ('Episode ' + ep.episode_number);
+      btn.textContent = ep.episode_number + '. ' + epName;
+      btn.onclick = function() {
+        btnContainer.querySelectorAll('.episode-btn').forEach(function(b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        updatePlayerSrc(player, id, 'tv', season, ep.episode_number);
+        setCookie('season', season);
+        setCookie('episode', ep.episode_number);
+      };
+      btnContainer.appendChild(btn);
+    });
+  } catch (err) {
+    console.error('Failed to load episodes:', err);
+  }
+}
+
+function updatePlayerSrc(player, id, type, season, episode) {
+  var server = SERVERS[currentServer];
+  player.src = type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode);
+}
+
+// ===== MY LIST (BOOKMARKS) =====
+
+function getBookmarks() {
+  try { return JSON.parse(localStorage.getItem('streampal-bookmarks') || '[]'); }
+  catch (e) { return []; }
+}
+
+function saveBookmarks(bookmarks) {
+  localStorage.setItem('streampal-bookmarks', JSON.stringify(bookmarks));
+}
+
+function toggleBookmark(id, type, title, posterPath) {
+  var bookmarks = getBookmarks();
+  var idx = bookmarks.findIndex(function(b) { return b.id == id && b.type === type; });
+  if (idx >= 0) {
+    bookmarks.splice(idx, 1);
+    showToast('Removed "' + title + '" from My List');
+  } else {
+    bookmarks.push({ id: id, type: type, title: title, poster_path: posterPath, added: Date.now() });
+    showToast('Added "' + title + '" to My List');
+  }
+  saveBookmarks(bookmarks);
+}
+
+function loadMyList() {
+  var bookmarks = getBookmarks();
+  var grid = document.getElementById('mylist-grid');
+  var empty = document.getElementById('mylist-empty');
+  grid.innerHTML = '';
+
+  if (bookmarks.length === 0) {
+    empty.classList.remove('hidden');
+    grid.classList.add('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  grid.classList.remove('hidden');
+  bookmarks.forEach(function(b) {
+    var card = document.createElement('div');
+    card.className = 'card';
+    var poster = b.poster_path ? IMG_BASE + '/w342' + b.poster_path : 'assets/logos/TabLogo.png';
+    card.innerHTML =
+      '<img src="' + poster + '" alt="' + escapeHtml(b.title) + '" loading="lazy">' +
+      '<div class="card-info">' +
+      '<div class="card-title">' + escapeHtml(b.title) + '</div>' +
+      '<div class="card-meta">' + (b.type === 'tv' ? 'TV Show' : 'Movie') + '</div>' +
+      '</div>';
+    card.onclick = function() { navigate('detail', { id: b.id, type: b.type }); };
+    grid.appendChild(card);
+  });
+}
+
+function migrateOldBookmarks() {
+  var old = localStorage.getItem('bookmarks');
+  if (!old) return;
+  try {
+    var oldData = JSON.parse(old);
+    if (Array.isArray(oldData)) {
+      var existing = getBookmarks();
+      oldData.forEach(function(item) {
+        if (!existing.some(function(b) { return b.id == item.id; })) {
+          existing.push({
+            id: item.id,
+            type: item.type || (item.watchType || 'movie'),
+            title: item.name || item.title || '',
+            poster_path: item.poster_path || item.posterPath || '',
+            added: Date.now()
+          });
+        }
+      });
+      saveBookmarks(existing);
+      localStorage.removeItem('bookmarks');
+    }
+  } catch (e) {}
+}
+
+// ===== WATCH HISTORY =====
+
+function addToHistory(id, type, title) {
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  history = history.filter(function(h) { return !(h.id == id && h.type === type); });
+  history.unshift({ id: id, type: type, title: title, timestamp: Date.now() });
+  if (history.length > 50) history = history.slice(0, 50);
+  localStorage.setItem('streampal-history', JSON.stringify(history));
+}
+
+// ===== REPORT MODAL =====
+
+var reportTarget = {};
+
+function openReport(id, type) {
+  reportTarget = { id: id, type: type };
+  document.getElementById('report-modal').classList.add('active');
+}
+
+function closeReport() {
+  document.getElementById('report-modal').classList.remove('active');
+  document.getElementById('report-reason').value = '';
+  document.getElementById('report-details').value = '';
 }
 
 function submitReport() {
-  var reason = document.getElementById('reportReason');
-  var details = document.getElementById('reportDetails');
-  if (!reason || !reason.value) {
-    console.log('Report requires a reason');
-    return;
-  }
-  var reports = JSON.parse(localStorage.getItem('streampal_reports') || '[]');
-  reports.push({
-    id: Date.now(),
-    contentId: document.cookie.split('; ').find(function(row) { return row.startsWith('watchId='); })?.split('=')[1] || '',
-    contentType: document.cookie.split('; ').find(function(row) { return row.startsWith('watchType='); })?.split('=')[1] || '',
-    server: server.toString(),
-    reason: reason.value,
-    details: details ? details.value : '',
-    timestamp: new Date().toISOString(),
-    status: 'pending'
-  });
-  localStorage.setItem('streampal_reports', JSON.stringify(reports));
-  closeReportModal();
-  var btn = document.getElementById('reportButton');
-  if (btn) {
-    btn.style.opacity = '0.5';
-    setTimeout(function() { btn.style.opacity = '1'; }, 2000);
-  }
+  var reason = document.getElementById('report-reason').value;
+  if (!reason) { showToast('Please select a reason'); return; }
+  console.log('Report submitted:', reportTarget, reason, document.getElementById('report-details').value);
+  showToast('Report submitted. Thank you!');
+  closeReport();
 }
 
+// ===== UTILITIES =====
+
+function showLoading(show) {
+  document.getElementById('loading-spinner').classList.toggle('hidden', !show);
+}
+
+function showToast(message) {
+  var toast = document.getElementById('toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.className = 'toast';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(function() { toast.classList.remove('show'); }, 3000);
+}
+
+function setCookie(name, value, days) {
+  days = days || 7;
+  var d = new Date();
+  d.setTime(d.getTime() + days * 86400000);
+  document.cookie = name + '=' + value + '; expires=' + d.toUTCString() + '; SameSite=strict; Secure';
+}
+
+function getCookie(name) {
+  var match = document.cookie.split('; ').find(function(r) { return r.startsWith(name + '='); });
+  return match ? match.split('=')[1] : '';
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function updateSettingsRadio() {
+  var radios = document.querySelectorAll('input[name="server-select"]');
+  radios.forEach(function(radio) {
+    radio.checked = parseInt(radio.value) === currentServer;
+  });
+}
+
+function populateFilters() {
+  var movieGenre = document.getElementById('movie-genre-filter');
+  var showGenre = document.getElementById('show-genre-filter');
+  if (movieGenre) {
+    for (var id in MOVIE_GENRES) {
+      movieGenre.innerHTML += '<option value="' + id + '">' + MOVIE_GENRES[id] + '</option>';
+    }
+  }
+  if (showGenre) {
+    for (var id2 in TV_GENRES) {
+      showGenre.innerHTML += '<option value="' + id2 + '">' + TV_GENRES[id2] + '</option>';
+    }
+  }
+
+  var currentYear = new Date().getFullYear();
+  var yearSelects = [document.getElementById('movie-year-filter'), document.getElementById('show-year-filter')];
+  yearSelects.forEach(function(el) {
+    if (!el) return;
+    for (var y = currentYear; y >= 1970; y--) {
+      el.innerHTML += '<option value="' + y + '">' + y + '</option>';
+    }
+  });
+}
+
+// ===== INIT =====
+
+document.addEventListener('DOMContentLoaded', function() {
+  // Restore server
+  var savedServer = localStorage.getItem('preferred-server');
+  if (savedServer !== null) currentServer = parseInt(savedServer);
+  updateSettingsRadio();
+
+  // Server radio change
+  document.querySelectorAll('input[name="server-select"]').forEach(function(radio) {
+    radio.addEventListener('change', function() {
+      currentServer = parseInt(this.value);
+      localStorage.setItem('preferred-server', currentServer);
+    });
+  });
+
+  // Nav links
+  document.querySelectorAll('.nav-link').forEach(function(link) {
+    link.addEventListener('click', function(e) {
+      e.preventDefault();
+      navigate(this.dataset.page);
+      // Close mobile nav
+      document.querySelector('.nav-links').classList.remove('mobile-open');
+    });
+  });
+
+  // Logo click
+  document.getElementById('logo').addEventListener('click', function() { navigate('home'); });
+
+  // Mobile nav toggle
+  var mobileBtn = document.getElementById('mobile-nav-btn');
+  if (mobileBtn) {
+    mobileBtn.addEventListener('click', function() {
+      document.querySelector('.nav-links').classList.toggle('mobile-open');
+    });
+  }
+
+  // Search
+  document.getElementById('search-btn').addEventListener('click', openSearch);
+  document.getElementById('search-close').addEventListener('click', closeSearch);
+  document.getElementById('search-input').addEventListener('input', function(e) {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(function() { handleSearch(e.target.value); }, 400);
+  });
+  document.getElementById('search-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeSearch();
+  });
+
+  // Settings toggle
+  document.getElementById('settings-btn').addEventListener('click', function(e) {
+    e.stopPropagation();
+    document.getElementById('settings-dropdown').classList.toggle('active');
+  });
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#settings-dropdown') && !e.target.closest('#settings-btn')) {
+      document.getElementById('settings-dropdown').classList.remove('active');
+    }
+  });
+
+  // Filter change events
+  ['movie-genre-filter', 'movie-year-filter', 'movie-sort-filter'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', function() { loadMovies(true); });
+  });
+  ['show-genre-filter', 'show-year-filter', 'show-sort-filter'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', function() { loadShows(true); });
+  });
+
+  // Load more
+  var moviesMore = document.getElementById('movies-load-more');
+  if (moviesMore) moviesMore.addEventListener('click', function() { loadMovies(); });
+  var showsMore = document.getElementById('shows-load-more');
+  if (showsMore) showsMore.addEventListener('click', function() { loadShows(); });
+
+  // Report modal
+  var reportSubmit = document.getElementById('report-submit');
+  if (reportSubmit) reportSubmit.addEventListener('click', submitReport);
+  var reportCancel = document.getElementById('report-cancel');
+  if (reportCancel) reportCancel.addEventListener('click', closeReport);
+
+  // Migrate old data
+  migrateOldBookmarks();
+
+  // Populate filter dropdowns
+  populateFilters();
+
+  // Navigate to home
+  navigate('home');
+
+  // PWA
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('pwabuilder-sw.js').catch(function() {});
+  }
+});
