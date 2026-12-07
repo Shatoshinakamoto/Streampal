@@ -7,17 +7,14 @@
   <link rel="icon" type="image/x-icon" href="../assets/logos/TabLogo.png">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="style.css" rel="stylesheet">
 </head>
 
 <body>
-  <header class="docs-header">
-    <a href="../index.html"><img class="docs-header-logo" src="../assets/logos/StreamPalLogo.png" alt="StreamPal"></a>
-    <a href="../index.html" class="docs-header-back">&larr; Back to StreamPal</a>
-  </header>
+  <p style="background-color: #363845;margin-bottom:0rem;">
+    <a href="../index.html"><img class="logoClass" src="../assets/logos/StreamPalLogo.png" alt="StreamPal Logo"></a>
+  </p>
   <div class="mytabs">
 
     <!-- Tab 1: Getting Started -->
@@ -162,8 +159,8 @@ npm start
         <ul class="doc-list">
           <li><b>relay_mode:</b> <code>auto</code> tries WebRTC first and falls back to Cloudflare Tunnel.
             <code>webrtc</code> uses only WebRTC. <code>tunnel</code> uses only Cloudflare Tunnel.</li>
-          <li><b>stun_servers:</b> STUN servers for NAT traversal. Google's public STUN servers are used by default. STUN discovers your public IP and port so peers can connect directly through NAT without port forwarding. This corresponds to StreamPal's "DBlockbuster STUN" server option.</li>
-          <li><b>turn_servers:</b> TURN relay servers for cases where STUN alone cannot establish a connection (symmetric NAT, strict firewalls). Media is relayed through the TURN server, adding latency but guaranteeing connectivity. This corresponds to StreamPal's "DBlockbuster TURN" server option. Format: <code>{ "urls": "turn:host:port", "username": "user", "credential": "pass" }</code></li>
+          <li><b>stun_servers:</b> STUN servers for NAT traversal. Google's public STUN servers are used by default.</li>
+          <li><b>turn_servers:</b> Optional TURN servers for cases where STUN alone cannot establish a connection.</li>
         </ul>
       </div>
     </div>
@@ -262,7 +259,7 @@ root/<br>
       <div class="doc-section">
         <h3>Components</h3>
 
-        <h4 style="color: #7c3aed; margin-top: 20px;">Gateway Server</h4>
+        <h4 style="color: #a56ee7; margin-top: 20px;">Gateway Server</h4>
         <p>The central coordination point for the network. It handles:</p>
         <ul class="doc-list">
           <li>WebSocket connections from all network participants</li>
@@ -273,7 +270,7 @@ root/<br>
           <li>HTTP REST API for status, search, and admin operations</li>
         </ul>
 
-        <h4 style="color: #7c3aed; margin-top: 20px;">Provider (Electron App)</h4>
+        <h4 style="color: #a56ee7; margin-top: 20px;">Provider (Electron App)</h4>
         <p>Desktop application that content providers run on their machines:</p>
         <ul class="doc-list">
           <li>Connects to gateway via WebSocket with automatic reconnection</li>
@@ -284,7 +281,7 @@ root/<br>
           <li>Supports multiple simultaneous viewer connections</li>
         </ul>
 
-        <h4 style="color: #7c3aed; margin-top: 20px;">Relay Nodes</h4>
+        <h4 style="color: #a56ee7; margin-top: 20px;">Relay Nodes</h4>
         <p>Optional intermediary nodes that can help distribute load:</p>
         <ul class="doc-list">
           <li>Broadcasters re-transmit content from providers to multiple viewers</li>
@@ -292,7 +289,7 @@ root/<br>
           <li>Merkle hash verification ensures relay integrity</li>
         </ul>
 
-        <h4 style="color: #7c3aed; margin-top: 20px;">Admin Dashboard</h4>
+        <h4 style="color: #a56ee7; margin-top: 20px;">Admin Dashboard</h4>
         <p>Web-based moderation interface for network operators:</p>
         <ul class="doc-list">
           <li>View connected nodes, providers, and content catalog</li>
@@ -349,7 +346,7 @@ root/<br>
           <li>Content in the public domain</li>
           <li>Content shared under Creative Commons or similar open licenses</li>
         </ul>
-        <p style="color: #ef4444; font-weight: 600;">Sharing copyrighted content without authorization may violate
+        <p style="color: #ff6666; font-weight: bold;">Sharing copyrighted content without authorization may violate
           copyright laws in your jurisdiction and could result in legal consequences. StreamPal and DBlockbuster
           do not encourage or endorse copyright infringement.</p>
       </div>
@@ -436,10 +433,8 @@ root/<br>
         <div class="faq-item">
           <h4>Do I need to forward ports on my router?</h4>
           <p>No. The DBlockbuster app uses WebRTC with STUN/TURN servers for NAT traversal. In most cases,
-            STUN servers discover your public IP and establish a direct connection without any router configuration.
-            If STUN alone is not sufficient (symmetric NAT), the app falls back to TURN relay servers which
-            forward media through an intermediary, or to Cloudflare Tunnel. StreamPal viewers can choose which
-            connection mode to use: direct P2P (Server 7), STUN-assisted (Server 8), or TURN relay (Server 9).</p>
+            connections are established without any router configuration. If STUN alone is not sufficient
+            (symmetric NAT), the app falls back to TURN relay or Cloudflare Tunnel.</p>
         </div>
 
         <div class="faq-item">
@@ -478,7 +473,6 @@ root/<br>
             <li>Ensure your relay mode is set to <code>auto</code> in config.json</li>
             <li>If behind a strict corporate firewall, try switching to <code>tunnel</code> mode</li>
             <li>Add additional STUN/TURN servers to your configuration</li>
-            <li>Ask viewers to try the DBlockbuster STUN (Server 8) or DBlockbuster TURN (Server 9) options on StreamPal if direct P2P fails</li>
             <li>Check that your upload bandwidth is sufficient (10+ Mbps recommended)</li>
           </ul>
         </div>
@@ -498,25 +492,30 @@ root/<br>
         <h3>Getting Help</h3>
         <p>For additional support:</p>
         <ul class="doc-list">
-          <li>Open an issue on the <a href="https://github.com/shatoshinakamoto/dblockbuster-electron-app/issues">DBlockbuster GitHub repository</a></li>
+          <li>Open an issue on the <a href="https://github.com/shatoshinakamoto/dblockbuster-electron-app/issues"
+            style="color: #a56ee7;">DBlockbuster GitHub repository</a></li>
           <li>Check the README files in each repository for the latest documentation</li>
-          <li>Review the <a href="https://github.com/shatoshinakamoto">project organization page</a>
+          <li>Review the <a href="https://github.com/shatoshinakamoto" style="color: #a56ee7;">project organization page</a>
             for links to all DBlockbuster components</li>
         </ul>
       </div>
     </div>
 
   </div>
-
-  <footer class="docs-footer">
-    <p>This product uses the TMDB API but is not endorsed or certified by TMDB.
-      StreamPal and DBlockbuster do not host, store, or distribute any media content.</p>
-    <div class="docs-footer-links">
-      &copy; 2025 StreamPal &mdash; GPL v3
-      <a href="https://github.com/shatoshinakamoto">GitHub</a>
-      <a href="../index.html">StreamPal</a>
-    </div>
-  </footer>
 </body>
+
+<footer>
+  <div style="background: #363845; padding: 15px; margin-top: 20px; border-radius: 8px;">
+    <p style="text-align: center; color: #aaa; font-size: 0.85em;">
+      This product uses the TMDB API but is not endorsed or certified by TMDB.
+      StreamPal and DBlockbuster do not host, store, or distribute any media content.
+    </p>
+  </div>
+  <p style="text-align: center; color: white; font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;">
+    &copy; 2023-2026 StreamPal GPL v3 |
+    <a href="https://github.com/shatoshinakamoto" style="color: rgba(159, 71, 241, 0.897);">GitHub</a> |
+    <a href="../index.html" style="color: rgba(159, 71, 241, 0.897);">Back to StreamPal</a>
+  </p>
+</footer>
 
 </html>
