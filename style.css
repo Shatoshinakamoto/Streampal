@@ -2128,6 +2128,118 @@ footer {
   line-height: 1.6;
 }
 
+/* Player controls bar */
+.player-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1rem;
+  background: rgba(20,20,40,0.8);
+  border-radius: 8px;
+  margin: 0.5rem 0;
+}
+.pcb-left, .pcb-right { display: flex; gap: 0.5rem; align-items: center; }
+.pcb-center { flex: 1; text-align: center; }
+.pcb-btn {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.1);
+  color: #ccc;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  transition: background 0.2s, color 0.2s;
+}
+.pcb-btn:hover { background: rgba(124,58,237,0.2); color: #fff; }
+.pcb-btn.active { background: rgba(124,58,237,0.3); color: #a78bfa; border-color: #7c3aed; }
+
+/* Stream health indicator */
+.stream-health {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.health-good { color: #34d399; background: rgba(52,211,153,0.12); }
+.health-fair { color: #fbbf24; background: rgba(251,191,36,0.12); }
+.health-poor { color: #f87171; background: rgba(248,113,113,0.12); }
+
+/* Speed control */
+.speed-control { position: relative; }
+#speed-display { font-weight: 600; font-size: 0.8rem; }
+.speed-menu {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  background: #1a1a2e;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+  z-index: 10;
+}
+.speed-option {
+  background: none;
+  border: none;
+  color: #ccc;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.speed-option:hover { background: rgba(124,58,237,0.2); color: #fff; }
+.speed-option.active { color: #a78bfa; font-weight: 600; }
+
+/* Theater mode */
+#player-container.theater-mode {
+  max-width: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+#player-container.theater-mode iframe,
+#player-container.theater-mode #p2p-player {
+  height: 80vh;
+}
+section[data-page="watch"].theater-mode #watch-controls,
+section[data-page="watch"].theater-mode #watch-share-bar,
+section[data-page="watch"].theater-mode #watch-info,
+section[data-page="watch"].theater-mode #watch-recommendations {
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+/* Mini player */
+#player-container.mini-player {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  width: 360px;
+  height: 203px;
+  z-index: 999;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  resize: both;
+}
+#player-container.mini-player iframe,
+#player-container.mini-player #p2p-player {
+  height: 100%;
+}
+body.has-mini-player { padding-bottom: 230px; }
+
 /* P2P availability badge */
 .p2p-badge {
   position: absolute;
