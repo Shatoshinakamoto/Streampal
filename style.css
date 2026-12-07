@@ -1089,6 +1089,230 @@ footer {
   color: #fff;
 }
 
+/* ===== DBLOCKBUSTER PAGE ===== */
+.dblockbuster-hero {
+  padding: 2rem 2rem 0;
+}
+
+.db-hero-content {
+  max-width: 800px;
+}
+
+.db-tagline {
+  font-size: 1.15rem;
+  color: #aaa;
+  margin-bottom: 1.5rem;
+  line-height: 1.5;
+}
+
+.db-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.db-status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  color: #ccc;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.status-dot.offline {
+  background: #555;
+}
+
+.status-dot.connecting {
+  background: #f59e0b;
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+.status-dot.online {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.5);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.db-connect-btn {
+  flex-shrink: 0;
+}
+
+.db-network-stats {
+  display: flex;
+  gap: 2rem;
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  background: #1a1a2e;
+  border-radius: 10px;
+  border: 1px solid #222;
+}
+
+.db-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 100px;
+}
+
+.db-stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #7c3aed;
+}
+
+.db-stat-label {
+  font-size: 0.8rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-top: 0.25rem;
+}
+
+.db-section {
+  padding: 2rem 2rem 0.5rem;
+  max-width: 1200px;
+}
+
+.db-section h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+.db-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.db-card {
+  background: #1a1a2e;
+  border: 1px solid #222;
+  border-radius: 10px;
+  padding: 1.5rem;
+  transition: border-color 0.2s;
+}
+
+.db-card:hover {
+  border-color: #7c3aed;
+}
+
+.db-card-icon {
+  margin-bottom: 1rem;
+}
+
+.db-card h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.db-card p {
+  color: #aaa;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.db-architecture {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 1rem;
+}
+
+.db-arch-item {
+  background: #111;
+  border: 1px solid #1a1a2e;
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+
+.db-arch-item h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #7c3aed;
+  margin-bottom: 0.4rem;
+}
+
+.db-arch-item p {
+  color: #999;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.db-provider-cta {
+  background: linear-gradient(135deg, #1a1a2e 0%, #111 100%);
+  border: 1px solid #333;
+  border-radius: 12px;
+  padding: 2rem;
+  text-align: center;
+}
+
+.db-provider-cta p {
+  color: #ccc;
+  font-size: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.db-cta-buttons {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.db-cta-buttons a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.db-legal-notice {
+  padding-bottom: 2rem;
+}
+
+.db-legal-notice p {
+  color: #888;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  margin-bottom: 0.75rem;
+}
+
+/* ===== FOOTER LINKS ===== */
+.footer-links {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.footer-links a {
+  color: #888;
+  font-size: 0.85rem;
+  transition: color 0.2s;
+}
+
+.footer-links a:hover {
+  color: #7c3aed;
+}
+
+.footer-sep {
+  color: #444;
+}
+
 /* ===== SHARE BUTTONS ===== */
 #watch-share-bar {
   max-width: 1200px;
@@ -1239,6 +1463,31 @@ footer {
 
   .faq-container {
     padding: 1rem 1rem 3rem;
+  }
+
+  .dblockbuster-hero {
+    padding: 1.5rem 1rem 0;
+  }
+
+  .db-section {
+    padding: 1.5rem 1rem 0.5rem;
+  }
+
+  .db-network-stats {
+    gap: 1rem;
+    padding: 1rem;
+  }
+
+  .db-stat-value {
+    font-size: 1.5rem;
+  }
+
+  .db-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .db-architecture {
+    grid-template-columns: 1fr;
   }
 
   #continue-watching-bar {

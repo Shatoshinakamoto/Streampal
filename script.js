@@ -8,7 +8,8 @@ const SERVERS = [
   { name: 'VidCore', movieUrl: (id) => `https://vidcore.org/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidcore.org/embed/tv/${id}/${s}/${e}` },
   { name: 'AutoEmbed', movieUrl: (id) => `https://autoembed.me/movie/tmdb/${id}`, tvUrl: (id, s, e) => `https://autoembed.me/tv/tmdb/${id}-${s}-${e}` },
   { name: 'Viduki', movieUrl: (id) => `https://www.viduki.net/1/movie/${id}`, tvUrl: (id, s, e) => `https://www.viduki.net/1/tv/${id}/${s}/${e}` },
-  { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
+  { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` },
+  { name: 'DBlockbuster P2P', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true }
 ];
 
 const MOVIE_GENRES = {
@@ -29,6 +30,22 @@ let currentPage = 'home';
 let moviePage = 1;
 let showPage = 1;
 let searchTimeout = null;
+
+const DBLOCKBUSTER_CONFIG = {
+  gatewayUrl: 'wss://gateway.dblockbuster.net:8443',
+  apiBaseUrl: 'https://gateway.dblockbuster.net/api/v1',
+  reconnectInterval: 5000
+};
+
+let dblockbusterState = {
+  ws: null,
+  connected: false,
+  reconnectTimer: null,
+  heartbeatTimer: null,
+  providers: 0,
+  content: 0,
+  viewers: 0
+};
 
 window.open = function() { return null; };
 window.alert = function() { return true; };
@@ -77,6 +94,7 @@ function navigate(page, data) {
   if (page === 'mylist') loadMyList();
   if (page === 'history') loadHistory();
   if (page === 'faq') initFaq();
+  if (page === 'dblockbuster') initDBlockbuster();
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode);
 
@@ -825,6 +843,131 @@ function fallbackCopy(text) {
   showToast('Link copied to clipboard!');
 }
 
+// ===== DBLOCKBUSTER P2P =====
+
+function initDBlockbuster() {
+  var connectBtn = document.getElementById('db-connect-btn');
+  if (connectBtn && !connectBtn._dbBound) {
+    connectBtn._dbBound = true;
+    connectBtn.addEventListener('click', function() {
+      if (dblockbusterState.connected) {
+        dblockbusterDisconnect();
+      } else {
+        dblockbusterConnect();
+      }
+    });
+  }
+  updateDbUI();
+}
+
+function dblockbusterConnect() {
+  if (dblockbusterState.ws) return;
+
+  updateDbStatus('connecting', 'Connecting...');
+
+  try {
+    var ws = new WebSocket(DBLOCKBUSTER_CONFIG.gatewayUrl);
+    dblockbusterState.ws = ws;
+
+    ws.onopen = function() {
+      dblockbusterState.connected = true;
+      updateDbStatus('online', 'Connected');
+      showToast('Connected to DBlockbuster network');
+
+      ws.send(JSON.stringify({ type: 'register', role: 'viewer', client: 'streampal-web' }));
+
+      dblockbusterState.heartbeatTimer = setInterval(function() {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'heartbeat' }));
+        }
+      }, 30000);
+    };
+
+    ws.onmessage = function(event) {
+      try {
+        var msg = JSON.parse(event.data);
+        if (msg.type === 'network-status' || msg.type === 'status') {
+          dblockbusterState.providers = msg.providers || msg.nodes || 0;
+          dblockbusterState.content = msg.content || msg.titles || 0;
+          dblockbusterState.viewers = msg.viewers || msg.clients || 0;
+          updateDbUI();
+        }
+      } catch (e) {}
+    };
+
+    ws.onclose = function() {
+      dblockbusterCleanup();
+      updateDbStatus('offline', 'Disconnected');
+      scheduleReconnect();
+    };
+
+    ws.onerror = function() {
+      dblockbusterCleanup();
+      updateDbStatus('offline', 'Connection failed');
+    };
+
+  } catch (e) {
+    updateDbStatus('offline', 'Connection failed');
+  }
+}
+
+function dblockbusterDisconnect() {
+  clearTimeout(dblockbusterState.reconnectTimer);
+  dblockbusterState.reconnectTimer = null;
+  if (dblockbusterState.ws) {
+    dblockbusterState.ws.onclose = null;
+    dblockbusterState.ws.close();
+  }
+  dblockbusterCleanup();
+  updateDbStatus('offline', 'Disconnected');
+  showToast('Disconnected from DBlockbuster');
+}
+
+function dblockbusterCleanup() {
+  clearInterval(dblockbusterState.heartbeatTimer);
+  dblockbusterState.heartbeatTimer = null;
+  dblockbusterState.ws = null;
+  dblockbusterState.connected = false;
+}
+
+function scheduleReconnect() {
+  if (dblockbusterState.reconnectTimer) return;
+  dblockbusterState.reconnectTimer = setTimeout(function() {
+    dblockbusterState.reconnectTimer = null;
+    if (!dblockbusterState.connected && currentPage === 'dblockbuster') {
+      dblockbusterConnect();
+    }
+  }, DBLOCKBUSTER_CONFIG.reconnectInterval);
+}
+
+function updateDbStatus(state, text) {
+  var dot = document.getElementById('db-status-dot');
+  var label = document.getElementById('db-status-text');
+  var btn = document.getElementById('db-connect-btn');
+  if (dot) {
+    dot.className = 'status-dot ' + state;
+  }
+  if (label) label.textContent = text;
+  if (btn) {
+    btn.textContent = dblockbusterState.connected ? 'Disconnect' : 'Connect to Network';
+    btn.className = dblockbusterState.connected ? 'btn-outline db-connect-btn' : 'btn-play db-connect-btn';
+  }
+}
+
+function updateDbUI() {
+  var stats = document.getElementById('db-network-stats');
+  if (stats) {
+    stats.classList.toggle('hidden', !dblockbusterState.connected);
+  }
+  var el;
+  el = document.getElementById('db-providers-count');
+  if (el) el.textContent = dblockbusterState.providers;
+  el = document.getElementById('db-content-count');
+  if (el) el.textContent = dblockbusterState.content;
+  el = document.getElementById('db-viewers-count');
+  if (el) el.textContent = dblockbusterState.viewers;
+}
+
 // ===== HASH ROUTING =====
 
 function parseHash() {
@@ -841,7 +984,7 @@ function parseHash() {
     if (parts.length >= 5) data.episode = parseInt(parts[4]);
     return { page: 'watch', data: data };
   }
-  if (['home', 'movies', 'shows', 'mylist', 'history', 'faq'].indexOf(page) >= 0) {
+  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq'].indexOf(page) >= 0) {
     return { page: page };
   }
   return null;
