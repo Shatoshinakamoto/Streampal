@@ -2240,6 +2240,151 @@ section[data-page="watch"].theater-mode #watch-recommendations {
 }
 body.has-mini-player { padding-bottom: 230px; }
 
+/* Download progress */
+.download-progress {
+  font-size: 0.75rem;
+  color: #a78bfa;
+  font-weight: 600;
+}
+
+/* Subtitle control */
+.subtitle-control { position: relative; }
+#subtitle-label { font-weight: 600; font-size: 0.75rem; }
+.subtitle-menu {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  background: #1a1a2e;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 0.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+  z-index: 10;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.subtitle-option {
+  background: none;
+  border: none;
+  color: #ccc;
+  padding: 0.35rem 0.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.subtitle-option:hover { background: rgba(124,58,237,0.2); color: #fff; }
+.subtitle-option.active { color: #a78bfa; font-weight: 600; }
+
+/* P2P search */
+.p2p-search-bar { margin-bottom: 1rem; }
+.p2p-search-input {
+  width: 100%;
+  background: #1a1a2e;
+  border: 1px solid #333;
+  color: #fff;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+.p2p-search-input::placeholder { color: #666; }
+.p2p-search-input:focus { border-color: #7c3aed; outline: none; }
+.p2p-search-results { display: flex; flex-direction: column; gap: 4px; }
+.p2p-search-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: rgba(255,255,255,0.04);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.p2p-search-item:hover { background: rgba(124,58,237,0.15); }
+.p2p-search-title { color: #eee; font-size: 0.9rem; }
+.p2p-search-providers { color: #a78bfa; font-size: 0.75rem; }
+.p2p-search-empty { color: #888; font-size: 0.85rem; padding: 0.5rem 0; }
+
+/* Recent providers */
+.recent-providers-list { display: flex; flex-direction: column; gap: 4px; }
+.rp-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  background: rgba(255,255,255,0.04);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.rp-id { color: #ccc; font-family: monospace; font-size: 0.8rem; }
+.rp-rating { font-weight: 700; font-size: 0.75rem; padding: 1px 4px; border-radius: 3px; }
+.rp-good { color: #34d399; background: rgba(52,211,153,0.1); }
+.rp-bad { color: #f87171; background: rgba(248,113,113,0.1); }
+.rp-blocked { color: #f87171; font-size: 0.7rem; text-transform: uppercase; }
+.rp-time { color: #888; font-size: 0.75rem; margin-left: auto; }
+.rp-empty { color: #888; font-size: 0.85rem; }
+
+/* Viewing statistics */
+.vs-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.vs-stat-card {
+  background: rgba(124,58,237,0.08);
+  border: 1px solid rgba(124,58,237,0.15);
+  border-radius: 8px;
+  padding: 0.75rem;
+  text-align: center;
+}
+.vs-stat-label {
+  display: block;
+  color: #aaa;
+  font-size: 0.7rem;
+  margin-bottom: 0.3rem;
+  text-transform: uppercase;
+}
+.vs-stat-value {
+  display: block;
+  color: #a78bfa;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.vs-day-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 100px;
+  padding: 0.5rem 0;
+}
+.vs-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+.vs-bar {
+  width: 100%;
+  max-width: 36px;
+  background: linear-gradient(to top, #7c3aed, #a78bfa);
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+  transition: height 0.3s;
+}
+.vs-bar-label {
+  font-size: 0.6rem;
+  color: #888;
+  margin-top: 4px;
+}
+
 /* P2P availability badge */
 .p2p-badge {
   position: absolute;

@@ -347,6 +347,16 @@
           <span id="stream-health" class="stream-health health-good">Excellent</span>
         </div>
         <div class="pcb-right">
+          <button id="download-btn" class="pcb-btn" title="Record stream for download">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <span id="download-progress" class="download-progress hidden"></span>
+          <div class="subtitle-control">
+            <button id="subtitle-btn" class="pcb-btn" title="Subtitles">
+              <span id="subtitle-label">CC</span>
+            </button>
+            <div id="subtitle-menu" class="subtitle-menu hidden"></div>
+          </div>
           <div class="speed-control">
             <button id="speed-btn" class="pcb-btn" title="Playback speed (S)">
               <span id="speed-display">1x</span>
@@ -528,6 +538,55 @@
               GitHub
             </a>
           </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Search P2P Network</h2>
+        <div class="p2p-search-bar">
+          <input type="text" id="p2p-search-input" class="p2p-search-input" placeholder="Search for titles on the P2P network..." autocomplete="off">
+        </div>
+        <div id="p2p-search-results" class="p2p-search-results hidden"></div>
+      </div>
+
+      <div class="db-section">
+        <h2>Recent Providers</h2>
+        <div id="recent-providers-list" class="recent-providers-list">
+          <div class="rp-empty">No recent providers</div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Viewing Statistics</h2>
+        <div id="viewing-stats" class="viewing-stats">
+          <div class="vs-stats-grid">
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">Total Watched</span>
+              <span class="vs-stat-value" id="vs-total-watched">0</span>
+            </div>
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">Movies</span>
+              <span class="vs-stat-value" id="vs-movies">0</span>
+            </div>
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">TV Shows</span>
+              <span class="vs-stat-value" id="vs-tv">0</span>
+            </div>
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">P2P Data</span>
+              <span class="vs-stat-value" id="vs-bandwidth">0 B</span>
+            </div>
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">Rated</span>
+              <span class="vs-stat-value" id="vs-rated">0</span>
+            </div>
+            <div class="vs-stat-card">
+              <span class="vs-stat-label">This Week</span>
+              <span class="vs-stat-value" id="vs-week">0</span>
+            </div>
+          </div>
+          <h3>Activity by Day</h3>
+          <div id="vs-day-chart" class="vs-day-chart"></div>
         </div>
       </div>
 
