@@ -617,10 +617,38 @@ var p2pStream = {
   chunks: [],
   active: false,
   contentId: null,
+  providerId: null,
   transferBytes: 0,
   transferStart: 0,
   statsTimer: null
 };
+
+// ===== LOCAL PROVIDER BLOCK/BAN =====
+
+function getBlockedProviders() {
+  try { return JSON.parse(localStorage.getItem('streampal-blocked-providers') || '{}'); } catch (e) { return {}; }
+}
+
+function saveBlockedProviders(blocked) {
+  localStorage.setItem('streampal-blocked-providers', JSON.stringify(blocked));
+}
+
+function blockProvider(providerId, reason) {
+  var blocked = getBlockedProviders();
+  blocked[providerId] = { reason: reason || 'Blocked by user', blockedAt: Date.now() };
+  saveBlockedProviders(blocked);
+  showToast('Provider blocked locally');
+}
+
+function unblockProvider(providerId) {
+  var blocked = getBlockedProviders();
+  delete blocked[providerId];
+  saveBlockedProviders(blocked);
+}
+
+function isProviderBlocked(providerId) {
+  return !!getBlockedProviders()[providerId];
+}
 
 function startP2PStream(id, type, season, episode, iceMode) {
   stopP2PStream();
@@ -632,8 +660,10 @@ function startP2PStream(id, type, season, episode, iceMode) {
   var overlay = document.getElementById('p2p-overlay');
   var statusText = document.getElementById('p2p-status-text');
   var p2pInfo = document.getElementById('p2p-info');
+  var providerActions = document.getElementById('p2p-provider-actions');
   if (overlay) overlay.classList.remove('connected');
   if (p2pInfo) p2pInfo.classList.add('hidden');
+  if (providerActions) providerActions.classList.add('hidden');
   if (statusText) statusText.textContent = 'Searching for providers...';
 
   if (!dblockbusterState.connected) {
@@ -677,6 +707,15 @@ function requestContent(id, type, season, episode, iceMode) {
     try {
       var msg = JSON.parse(event.data);
       if (msg.type === 'content-offer' && p2pStream.active) {
+        if (msg.providerId && isProviderBlocked(msg.providerId)) {
+          dblockbusterState.ws.send(JSON.stringify({
+            type: 'content-reject',
+            providerId: msg.providerId,
+            reason: 'blocked'
+          }));
+          return;
+        }
+        p2pStream.providerId = msg.providerId || null;
         if (statusText) statusText.textContent = 'Provider found, connecting...';
         initWebRTCConnection(msg, iceMode);
       } else if (msg.type === 'content-unavailable' && p2pStream.active) {
@@ -718,8 +757,10 @@ function initWebRTCConnection(offer, iceMode) {
       var overlay = document.getElementById('p2p-overlay');
       var p2pInfo = document.getElementById('p2p-info');
       var statusText = document.getElementById('p2p-status-text');
+      var providerActions = document.getElementById('p2p-provider-actions');
       if (overlay) overlay.classList.add('connected');
       if (p2pInfo) p2pInfo.classList.remove('hidden');
+      if (providerActions) providerActions.classList.remove('hidden');
       if (statusText) statusText.textContent = 'Streaming';
 
       var connType = document.getElementById('p2p-connection-type');
@@ -743,8 +784,10 @@ function initWebRTCConnection(offer, iceMode) {
     channel.onclose = function() {
       var statusText = document.getElementById('p2p-status-text');
       var overlay = document.getElementById('p2p-overlay');
+      var providerActions = document.getElementById('p2p-provider-actions');
       if (statusText) statusText.textContent = 'Stream ended';
       if (overlay) overlay.classList.remove('connected');
+      if (providerActions) providerActions.classList.add('hidden');
       stopTransferStats();
     };
   };
@@ -889,11 +932,14 @@ function stopP2PStream() {
     p2pStream.sourceBuffer = null;
   }
   p2pStream.chunks = [];
+  p2pStream.providerId = null;
   var video = document.getElementById('p2p-video');
   if (video) {
     video.src = '';
     video.load();
   }
+  var providerActions = document.getElementById('p2p-provider-actions');
+  if (providerActions) providerActions.classList.add('hidden');
 }
 
 // ===== MY LIST (BOOKMARKS) =====
@@ -1040,23 +1086,105 @@ function getTimeAgo(timestamp) {
 
 var reportTarget = {};
 
-function openReport(id, type) {
-  reportTarget = { id: id, type: type };
-  document.getElementById('report-modal').classList.add('active');
+function openReport(id, type, providerId) {
+  reportTarget = { id: id, type: type, providerId: providerId || null };
+  var modal = document.getElementById('report-modal');
+  var providerSection = document.getElementById('report-provider-section');
+  if (providerSection) providerSection.classList.toggle('hidden', !providerId);
+  modal.classList.add('active');
 }
 
 function closeReport() {
   document.getElementById('report-modal').classList.remove('active');
   document.getElementById('report-reason').value = '';
   document.getElementById('report-details').value = '';
+  var blockCheck = document.getElementById('report-block-provider');
+  if (blockCheck) blockCheck.checked = false;
 }
 
 function submitReport() {
   var reason = document.getElementById('report-reason').value;
   if (!reason) { showToast('Please select a reason'); return; }
-  console.log('Report submitted:', reportTarget, reason, document.getElementById('report-details').value);
+  var details = document.getElementById('report-details').value;
+  var blockCheck = document.getElementById('report-block-provider');
+
+  if (reportTarget.providerId && blockCheck && blockCheck.checked) {
+    blockProvider(reportTarget.providerId, reason);
+    updateBlockedList();
+  }
+
+  if (reportTarget.providerId && dblockbusterState.connected) {
+    fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        providerId: reportTarget.providerId,
+        reason: reason,
+        details: details,
+        contentId: reportTarget.id ? String(reportTarget.id) : null,
+        contentType: reportTarget.type || null
+      })
+    }).catch(function() {});
+  }
+
   showToast('Report submitted. Thank you!');
   closeReport();
+}
+
+function reportCurrentProvider() {
+  if (!p2pStream.providerId) {
+    showToast('No provider connected');
+    return;
+  }
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  openReport(watchId, watchType, p2pStream.providerId);
+}
+
+function blockCurrentProvider() {
+  if (!p2pStream.providerId) {
+    showToast('No provider connected');
+    return;
+  }
+  blockProvider(p2pStream.providerId, 'Blocked from watch page');
+  updateBlockedList();
+  stopP2PStream();
+  var statusText = document.getElementById('p2p-status-text');
+  if (statusText) statusText.textContent = 'Provider blocked. Searching for another...';
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  var season = getCookie('season');
+  var episode = getCookie('episode');
+  var iceMode = dblockbusterState.iceMode || 'stun';
+  setTimeout(function() {
+    startP2PStream(watchId, watchType, season, episode, iceMode);
+  }, 1000);
+}
+
+function updateBlockedList() {
+  var list = document.getElementById('blocked-providers-list');
+  if (!list) return;
+  var blocked = getBlockedProviders();
+  var keys = Object.keys(blocked);
+  if (keys.length === 0) {
+    list.innerHTML = '<div class="blocked-empty">No blocked providers</div>';
+    return;
+  }
+  list.innerHTML = keys.map(function(id) {
+    var entry = blocked[id];
+    var date = new Date(entry.blockedAt).toLocaleDateString();
+    return '<div class="blocked-item">' +
+      '<div class="blocked-info"><span class="blocked-id">' + id.slice(0, 12) + '...</span>' +
+      '<span class="blocked-reason">' + (entry.reason || '') + ' &middot; ' + date + '</span></div>' +
+      '<button class="blocked-unblock" data-provider="' + id + '">Unblock</button></div>';
+  }).join('');
+  list.querySelectorAll('.blocked-unblock').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      unblockProvider(this.dataset.provider);
+      updateBlockedList();
+      showToast('Provider unblocked');
+    });
+  });
 }
 
 // ===== UTILITIES =====
@@ -1596,6 +1724,15 @@ document.addEventListener('DOMContentLoaded', function() {
   if (reportSubmit) reportSubmit.addEventListener('click', submitReport);
   var reportCancel = document.getElementById('report-cancel');
   if (reportCancel) reportCancel.addEventListener('click', closeReport);
+
+  // P2P provider actions
+  var p2pReportBtn = document.getElementById('p2p-report-btn');
+  if (p2pReportBtn) p2pReportBtn.addEventListener('click', reportCurrentProvider);
+  var p2pBlockBtn = document.getElementById('p2p-block-btn');
+  if (p2pBlockBtn) p2pBlockBtn.addEventListener('click', blockCurrentProvider);
+
+  // Initialize blocked providers list
+  updateBlockedList();
 
   // Clear history
   var clearHistoryBtn = document.getElementById('clear-history-btn');

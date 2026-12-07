@@ -884,6 +884,41 @@ section[data-page].active {
   display: flex;
 }
 
+#p2p-provider-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+#p2p-provider-actions:not(.hidden) {
+  display: flex;
+}
+
+.p2p-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ccc;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.p2p-action-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.p2p-action-btn.p2p-block:hover {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
 #watch-controls {
   max-width: 1200px;
   margin: 0 auto;
@@ -1021,6 +1056,80 @@ section[data-page].active {
   display: flex;
   gap: 1rem;
   justify-content: center;
+}
+
+.report-block-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: #ccc;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+
+.report-block-label input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 16px;
+  height: 16px;
+}
+
+/* ===== BLOCKED PROVIDERS LIST ===== */
+#blocked-providers-list {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.blocked-empty {
+  font-size: 0.8rem;
+  color: #666;
+  padding: 0.25rem 0;
+}
+
+.blocked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #222;
+}
+
+.blocked-item:last-child {
+  border-bottom: none;
+}
+
+.blocked-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.blocked-id {
+  font-size: 0.8rem;
+  color: #ccc;
+  font-family: monospace;
+}
+
+.blocked-reason {
+  font-size: 0.7rem;
+  color: #666;
+}
+
+.blocked-unblock {
+  background: none;
+  border: 1px solid #444;
+  color: #aaa;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.blocked-unblock:hover {
+  border-color: #7c3aed;
+  color: #7c3aed;
 }
 
 /* ===== LOADING SPINNER ===== */
