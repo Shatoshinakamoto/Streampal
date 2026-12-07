@@ -281,6 +281,9 @@
               <span id="p2p-peer-id"></span>
               <span id="p2p-transfer-rate"></span>
               <span id="p2p-connection-type"></span>
+              <span id="p2p-bitrate"></span>
+              <span id="p2p-buffer"></span>
+              <span id="p2p-packets"></span>
             </div>
             <div id="p2p-provider-actions" class="hidden">
               <button id="p2p-report-btn" class="p2p-action-btn" title="Report provider">
@@ -294,6 +297,25 @@
             </div>
           </div>
         </div>
+      </div>
+      <!-- Auto-play next episode -->
+      <div id="autoplay-overlay" class="hidden">
+        <div class="autoplay-content">
+          <span>Next episode in <strong id="autoplay-countdown">10</strong>s</span>
+          <button id="autoplay-now" class="btn-play autoplay-btn">Play Now</button>
+          <button id="autoplay-cancel" class="btn-outline autoplay-btn">Cancel</button>
+        </div>
+      </div>
+      <!-- Provider rating prompt -->
+      <div id="rating-prompt" class="hidden">
+        <span>How's this provider?</span>
+        <button id="rating-up" class="rating-btn rating-up" title="Good">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+        </button>
+        <button id="rating-down" class="rating-btn rating-down" title="Bad">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+        </button>
+        <button id="rating-dismiss" class="rating-btn rating-dismiss" title="Dismiss">&times;</button>
       </div>
       <div id="watch-controls">
         <div id="server-selector"></div>

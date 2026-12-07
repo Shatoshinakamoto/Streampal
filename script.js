@@ -806,8 +806,10 @@ function initWebRTCConnection(offer, iceMode) {
     if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
       var statusText = document.getElementById('p2p-status-text');
       var overlay = document.getElementById('p2p-overlay');
-      if (statusText) statusText.textContent = 'Connection lost, reconnecting...';
+      if (statusText) statusText.textContent = 'Connection lost, trying another provider...';
       if (overlay) overlay.classList.remove('connected');
+      stopRatingTimer();
+      handleProviderFallback();
     }
   };
 
@@ -880,7 +882,10 @@ function flushChunks() {
 
 function startTransferStats() {
   stopTransferStats();
+  resetFallbackAttempts();
+  startRatingTimer();
   p2pStream.statsTimer = setInterval(function() {
+    updateQualityMetrics();
     var rateEl = document.getElementById('p2p-transfer-rate');
     var peerEl = document.getElementById('p2p-peer-id');
     if (rateEl) {
@@ -911,6 +916,7 @@ function stopTransferStats() {
     clearInterval(p2pStream.statsTimer);
     p2pStream.statsTimer = null;
   }
+  stopRatingTimer();
 }
 
 function stopP2PStream() {
@@ -1185,6 +1191,268 @@ function updateBlockedList() {
       showToast('Provider unblocked');
     });
   });
+}
+
+// ===== KEYBOARD SHORTCUTS =====
+
+function handleKeyboardShortcuts(e) {
+  if (currentPage !== 'watch') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+
+  var p2pVideo = document.getElementById('p2p-video');
+  var isP2P = p2pVideo && !document.getElementById('p2p-player').classList.contains('hidden');
+  if (!isP2P) return;
+
+  switch (e.key) {
+    case ' ':
+    case 'k':
+      e.preventDefault();
+      if (p2pVideo.paused) p2pVideo.play(); else p2pVideo.pause();
+      break;
+    case 'ArrowLeft':
+      e.preventDefault();
+      p2pVideo.currentTime = Math.max(0, p2pVideo.currentTime - 10);
+      break;
+    case 'ArrowRight':
+      e.preventDefault();
+      p2pVideo.currentTime = Math.min(p2pVideo.duration || Infinity, p2pVideo.currentTime + 10);
+      break;
+    case 'ArrowUp':
+      e.preventDefault();
+      p2pVideo.volume = Math.min(1, p2pVideo.volume + 0.1);
+      break;
+    case 'ArrowDown':
+      e.preventDefault();
+      p2pVideo.volume = Math.max(0, p2pVideo.volume - 0.1);
+      break;
+    case 'f':
+      e.preventDefault();
+      if (document.fullscreenElement) document.exitFullscreen();
+      else p2pVideo.requestFullscreen().catch(function() {});
+      break;
+    case 'm':
+      e.preventDefault();
+      p2pVideo.muted = !p2pVideo.muted;
+      break;
+    case 'n':
+      e.preventDefault();
+      playNextEpisode();
+      break;
+  }
+}
+
+// ===== AUTO-PLAY NEXT EPISODE =====
+
+var _autoPlayTimer = null;
+var _autoPlayCountdown = 10;
+
+function setupAutoPlayNext() {
+  var p2pVideo = document.getElementById('p2p-video');
+  if (!p2pVideo) return;
+
+  p2pVideo.addEventListener('ended', function() {
+    var watchType = getCookie('watchType');
+    if (watchType !== 'tv') return;
+    startAutoPlayCountdown();
+  });
+}
+
+function startAutoPlayCountdown() {
+  cancelAutoPlay();
+  _autoPlayCountdown = 10;
+  var overlay = document.getElementById('autoplay-overlay');
+  if (!overlay) return;
+  overlay.classList.remove('hidden');
+  updateAutoPlayDisplay();
+
+  _autoPlayTimer = setInterval(function() {
+    _autoPlayCountdown--;
+    updateAutoPlayDisplay();
+    if (_autoPlayCountdown <= 0) {
+      cancelAutoPlay();
+      playNextEpisode();
+    }
+  }, 1000);
+}
+
+function updateAutoPlayDisplay() {
+  var countEl = document.getElementById('autoplay-countdown');
+  if (countEl) countEl.textContent = _autoPlayCountdown;
+}
+
+function cancelAutoPlay() {
+  if (_autoPlayTimer) {
+    clearInterval(_autoPlayTimer);
+    _autoPlayTimer = null;
+  }
+  var overlay = document.getElementById('autoplay-overlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+function playNextEpisode() {
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  if (watchType !== 'tv') return;
+
+  var currentEp = parseInt(getCookie('episode') || '1');
+  var currentSeason = parseInt(getCookie('season') || '1');
+  var nextEp = currentEp + 1;
+
+  var epBtns = document.querySelectorAll('.episode-btn');
+  var hasNext = false;
+  epBtns.forEach(function(btn) {
+    if (btn.textContent.match(new RegExp('^' + nextEp + '\\.'))) {
+      hasNext = true;
+    }
+  });
+
+  if (hasNext) {
+    saveWatchState(watchId, 'tv', { season: currentSeason, episode: nextEp, timestamp: 0 });
+    var player = document.getElementById('video-player');
+    updatePlayerSrc(player, watchId, 'tv', currentSeason, nextEp);
+    setCookie('episode', nextEp);
+    startTimestampTracking(watchId, 'tv');
+
+    epBtns.forEach(function(btn) {
+      btn.classList.remove('active');
+      if (btn.textContent.match(new RegExp('^' + nextEp + '\\.'))) {
+        btn.classList.add('active');
+      }
+    });
+    showToast('Playing episode ' + nextEp);
+  } else {
+    showToast('No more episodes in this season');
+  }
+}
+
+// ===== P2P QUALITY METRICS =====
+
+function updateQualityMetrics() {
+  if (!p2pStream.pc || !p2pStream.active) return;
+
+  p2pStream.pc.getStats().then(function(stats) {
+    var bitrateEl = document.getElementById('p2p-bitrate');
+    var bufferEl = document.getElementById('p2p-buffer');
+    var packetsEl = document.getElementById('p2p-packets');
+
+    stats.forEach(function(report) {
+      if (report.type === 'inbound-rtp' && report.kind === 'video') {
+        if (bitrateEl && report.bytesReceived !== undefined) {
+          var bitrate = (report.bytesReceived * 8) / ((Date.now() - p2pStream.transferStart) / 1000);
+          if (bitrate > 1000000) bitrateEl.textContent = (bitrate / 1000000).toFixed(1) + ' Mbps';
+          else bitrateEl.textContent = (bitrate / 1000).toFixed(0) + ' Kbps';
+        }
+        if (packetsEl && report.packetsLost !== undefined) {
+          var total = (report.packetsReceived || 0) + (report.packetsLost || 0);
+          var lossRate = total > 0 ? ((report.packetsLost / total) * 100).toFixed(1) : '0.0';
+          packetsEl.textContent = lossRate + '% loss';
+        }
+      }
+    });
+
+    var p2pVideo = document.getElementById('p2p-video');
+    if (bufferEl && p2pVideo && p2pVideo.buffered.length > 0) {
+      var buffered = p2pVideo.buffered.end(p2pVideo.buffered.length - 1) - p2pVideo.currentTime;
+      bufferEl.textContent = Math.max(0, buffered).toFixed(0) + 's buffer';
+      bufferEl.classList.toggle('buffer-low', buffered < 5);
+    }
+  }).catch(function() {});
+}
+
+// ===== PROVIDER RATING =====
+
+var _ratingTimer = null;
+var _ratingStartTime = 0;
+
+function startRatingTimer() {
+  _ratingStartTime = Date.now();
+  clearTimeout(_ratingTimer);
+  _ratingTimer = setTimeout(function() {
+    if (p2pStream.active && p2pStream.providerId) {
+      showRatingPrompt();
+    }
+  }, 300000);
+}
+
+function stopRatingTimer() {
+  clearTimeout(_ratingTimer);
+  _ratingTimer = null;
+}
+
+function getProviderRatings() {
+  try { return JSON.parse(localStorage.getItem('streampal-provider-ratings') || '{}'); } catch (e) { return {}; }
+}
+
+function rateProvider(providerId, positive) {
+  var ratings = getProviderRatings();
+  ratings[providerId] = { positive: positive, ratedAt: Date.now() };
+  localStorage.setItem('streampal-provider-ratings', JSON.stringify(ratings));
+
+  if (dblockbusterState.connected && dblockbusterState.ws) {
+    try {
+      dblockbusterState.ws.send(JSON.stringify({
+        type: 'provider-rating',
+        providerId: providerId,
+        positive: positive
+      }));
+    } catch (e) {}
+  }
+
+  showToast(positive ? 'Thanks for the feedback!' : 'Thanks — we\'ll note that');
+}
+
+function showRatingPrompt() {
+  if (!p2pStream.providerId) return;
+  var existing = getProviderRatings()[p2pStream.providerId];
+  if (existing && (Date.now() - existing.ratedAt) < 86400000) return;
+
+  var prompt = document.getElementById('rating-prompt');
+  if (prompt) {
+    prompt.classList.remove('hidden');
+    prompt.dataset.providerId = p2pStream.providerId;
+  }
+}
+
+function dismissRating() {
+  var prompt = document.getElementById('rating-prompt');
+  if (prompt) prompt.classList.add('hidden');
+}
+
+// ===== PROVIDER FALLBACK CHAIN =====
+
+var _fallbackAttempts = 0;
+var _maxFallbackAttempts = 3;
+var _fallbackTimer = null;
+
+function handleProviderFallback() {
+  if (!p2pStream.active || _fallbackAttempts >= _maxFallbackAttempts) {
+    _fallbackAttempts = 0;
+    var statusText = document.getElementById('p2p-status-text');
+    if (statusText) statusText.textContent = 'No providers available';
+    return;
+  }
+
+  _fallbackAttempts++;
+  var statusText = document.getElementById('p2p-status-text');
+  if (statusText) statusText.textContent = 'Trying another provider (' + _fallbackAttempts + '/' + _maxFallbackAttempts + ')...';
+
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  var season = getCookie('season');
+  var episode = getCookie('episode');
+  var iceMode = dblockbusterState.iceMode || 'stun';
+
+  _fallbackTimer = setTimeout(function() {
+    if (p2pStream.active) {
+      stopP2PStream();
+      startP2PStream(watchId, watchType, season, episode, iceMode);
+    }
+  }, 2000);
+}
+
+function resetFallbackAttempts() {
+  _fallbackAttempts = 0;
+  clearTimeout(_fallbackTimer);
 }
 
 // ===== UTILITIES =====
@@ -1651,6 +1919,34 @@ document.addEventListener('DOMContentLoaded', function() {
       setAutoContinue(this.checked);
     });
   }
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', handleKeyboardShortcuts);
+
+  // Auto-play next episode
+  setupAutoPlayNext();
+
+  // Rating prompt buttons
+  var ratingUp = document.getElementById('rating-up');
+  if (ratingUp) ratingUp.addEventListener('click', function() {
+    var prompt = document.getElementById('rating-prompt');
+    if (prompt && prompt.dataset.providerId) rateProvider(prompt.dataset.providerId, true);
+    dismissRating();
+  });
+  var ratingDown = document.getElementById('rating-down');
+  if (ratingDown) ratingDown.addEventListener('click', function() {
+    var prompt = document.getElementById('rating-prompt');
+    if (prompt && prompt.dataset.providerId) rateProvider(prompt.dataset.providerId, false);
+    dismissRating();
+  });
+  var ratingDismiss = document.getElementById('rating-dismiss');
+  if (ratingDismiss) ratingDismiss.addEventListener('click', dismissRating);
+
+  // Auto-play cancel
+  var autoplayCancel = document.getElementById('autoplay-cancel');
+  if (autoplayCancel) autoplayCancel.addEventListener('click', cancelAutoPlay);
+  var autoplayNow = document.getElementById('autoplay-now');
+  if (autoplayNow) autoplayNow.addEventListener('click', function() { cancelAutoPlay(); playNextEpisode(); });
 
   // Save timestamp on page unload
   window.addEventListener('beforeunload', function() {
