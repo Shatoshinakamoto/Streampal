@@ -162,8 +162,8 @@ npm start
         <ul class="doc-list">
           <li><b>relay_mode:</b> <code>auto</code> tries WebRTC first and falls back to Cloudflare Tunnel.
             <code>webrtc</code> uses only WebRTC. <code>tunnel</code> uses only Cloudflare Tunnel.</li>
-          <li><b>stun_servers:</b> STUN servers for NAT traversal. Google's public STUN servers are used by default.</li>
-          <li><b>turn_servers:</b> Optional TURN servers for cases where STUN alone cannot establish a connection.</li>
+          <li><b>stun_servers:</b> STUN servers for NAT traversal. Google's public STUN servers are used by default. STUN discovers your public IP and port so peers can connect directly through NAT without port forwarding. This corresponds to StreamPal's "DBlockbuster STUN" server option.</li>
+          <li><b>turn_servers:</b> TURN relay servers for cases where STUN alone cannot establish a connection (symmetric NAT, strict firewalls). Media is relayed through the TURN server, adding latency but guaranteeing connectivity. This corresponds to StreamPal's "DBlockbuster TURN" server option. Format: <code>{ "urls": "turn:host:port", "username": "user", "credential": "pass" }</code></li>
         </ul>
       </div>
     </div>
@@ -436,8 +436,10 @@ root/<br>
         <div class="faq-item">
           <h4>Do I need to forward ports on my router?</h4>
           <p>No. The DBlockbuster app uses WebRTC with STUN/TURN servers for NAT traversal. In most cases,
-            connections are established without any router configuration. If STUN alone is not sufficient
-            (symmetric NAT), the app falls back to TURN relay or Cloudflare Tunnel.</p>
+            STUN servers discover your public IP and establish a direct connection without any router configuration.
+            If STUN alone is not sufficient (symmetric NAT), the app falls back to TURN relay servers which
+            forward media through an intermediary, or to Cloudflare Tunnel. StreamPal viewers can choose which
+            connection mode to use: direct P2P (Server 7), STUN-assisted (Server 8), or TURN relay (Server 9).</p>
         </div>
 
         <div class="faq-item">
@@ -476,6 +478,7 @@ root/<br>
             <li>Ensure your relay mode is set to <code>auto</code> in config.json</li>
             <li>If behind a strict corporate firewall, try switching to <code>tunnel</code> mode</li>
             <li>Add additional STUN/TURN servers to your configuration</li>
+            <li>Ask viewers to try the DBlockbuster STUN (Server 8) or DBlockbuster TURN (Server 9) options on StreamPal if direct P2P fails</li>
             <li>Check that your upload bandwidth is sufficient (10+ Mbps recommended)</li>
           </ul>
         </div>
