@@ -29,6 +29,8 @@
         <a href="#" class="nav-link" data-page="movies">Movies</a>
         <a href="#" class="nav-link" data-page="shows">TV Shows</a>
         <a href="#" class="nav-link" data-page="mylist">My List</a>
+        <a href="#" class="nav-link" data-page="history">History</a>
+        <a href="#" class="nav-link" data-page="faq">FAQ</a>
       </div>
     </div>
     <div class="nav-actions">
@@ -209,6 +211,10 @@
               Play
             </button>
             <button id="detail-bookmark-btn" class="btn-mylist">+ My List</button>
+            <button id="detail-share-btn" class="btn-outline">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              Share
+            </button>
             <button id="detail-report-btn" class="btn-outline">Report</button>
           </div>
           <p id="detail-overview"></p>
@@ -249,6 +255,12 @@
         <div id="season-selector" class="hidden"></div>
         <div id="episode-selector" class="hidden"></div>
       </div>
+      <div id="watch-share-bar">
+        <button id="watch-share-btn" class="btn-outline">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          Share this
+        </button>
+      </div>
       <div id="watch-info"></div>
       <div id="watch-recommendations" class="carousel-section">
         <h2>Recommendations</h2>
@@ -260,7 +272,93 @@
       </div>
     </section>
 
+    <!-- History Page -->
+    <section data-page="history">
+      <div class="page-header">
+        <h1>Watch History</h1>
+        <button id="clear-history-btn" class="btn-outline">Clear History</button>
+      </div>
+      <div id="history-empty" class="empty-state">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <p>No watch history yet.</p>
+        <p class="empty-sub">Movies and shows you watch will appear here.</p>
+      </div>
+      <div id="history-grid" class="content-grid hidden"></div>
+    </section>
+
+    <!-- FAQ Page -->
+    <section data-page="faq">
+      <div class="page-header">
+        <h1>Frequently Asked Questions</h1>
+      </div>
+      <div class="faq-container">
+        <div class="faq-item">
+          <button class="faq-question">What is StreamPal?</button>
+          <div class="faq-answer">
+            <p>StreamPal is a free streaming discovery platform that lets you browse, search, and watch movies and TV shows. We aggregate content from multiple embed servers so you always have options if one source isn't working.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">Is StreamPal free to use?</button>
+          <div class="faq-answer">
+            <p>Yes, StreamPal is completely free. There are no subscriptions, accounts, or hidden fees. Just open the site and start watching.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">How do I change the video server?</button>
+          <div class="faq-answer">
+            <p>Click the settings icon (gear) in the top navigation bar and select a different server. You can also switch servers directly on the watch page using the server buttons below the player. If one server isn't working, try another.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">How does My List work?</button>
+          <div class="faq-answer">
+            <p>Click the "+ My List" button on any movie or show detail page to bookmark it. Your list is saved in your browser's local storage, so it persists between sessions on the same device. No account is needed.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">Can I share a movie or show with someone?</button>
+          <div class="faq-answer">
+            <p>Yes! On any detail or watch page, click the "Share" button to copy a direct link. When someone opens the link, they'll go straight to that movie or show.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">Does StreamPal track my watch history?</button>
+          <div class="faq-answer">
+            <p>StreamPal keeps a local watch history in your browser so you can easily find what you've watched recently. This data never leaves your device. You can clear it at any time from the History page.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">A video isn't loading or is buffering. What should I do?</button>
+          <div class="faq-answer">
+            <p>Try switching to a different server using the server buttons on the watch page or the settings gear in the navbar. Different servers may perform better depending on your location and internet connection.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">Does StreamPal host any content?</button>
+          <div class="faq-answer">
+            <p>No. StreamPal does not host, store, or upload any video files. All content is provided by third-party embed servers. If you have a copyright concern, please contact the respective file provider.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
+
+  <!-- Continue Watching Bar -->
+  <div id="continue-watching-bar" class="hidden">
+    <div class="cw-content">
+      <span class="cw-label">Continue Watching</span>
+      <span id="cw-title" class="cw-title"></span>
+      <button id="cw-resume-btn" class="btn-play cw-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Resume
+      </button>
+      <button id="cw-dismiss-btn" class="cw-dismiss" aria-label="Dismiss">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
 
   <!-- Report Modal -->
   <div id="report-modal">
