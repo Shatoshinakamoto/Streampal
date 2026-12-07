@@ -121,15 +121,7 @@ function navigate(page, data) {
 async function loadHome() {
   var page = document.querySelector('section[data-page="home"]');
   page.dataset.loaded = 'true';
-
-  var carouselIds = ['carousel-trending', 'carousel-popular-movies', 'carousel-popular-tv', 'carousel-top-rated', 'carousel-top-rated-tv', 'carousel-upcoming'];
-  carouselIds.forEach(function(id) {
-    var track = document.querySelector('#' + id + ' .carousel-track');
-    if (track) {
-      track.innerHTML = '';
-      createSkeletonCards(8).forEach(function(c) { track.appendChild(c); });
-    }
-  });
+  showLoading(true);
 
   try {
     var trending = await tmdbFetch('/trending/all/week');
@@ -156,10 +148,9 @@ async function loadHome() {
     initScrollButtons();
   } catch (err) {
     console.error('Failed to load home:', err);
-    page.dataset.loaded = '';
-    var track = document.querySelector('#carousel-trending .carousel-track');
-    if (track) showError(track, 'Failed to load content. Check your connection and try again.', function() { loadHome(); });
   }
+
+  showLoading(false);
 }
 
 function setHeroBanner(item) {
@@ -192,8 +183,6 @@ function populateCarousel(containerId, items, defaultType) {
 function createCard(item, type) {
   var card = document.createElement('div');
   card.className = 'card';
-  card.tabIndex = 0;
-  card.setAttribute('role', 'link');
   var title = item.title || item.name || '';
   var year = (item.release_date || item.first_air_date || '').substring(0, 4);
   var rating = item.vote_average ? item.vote_average.toFixed(1) : '';
@@ -209,35 +198,7 @@ function createCard(item, type) {
   card.innerHTML = html;
 
   card.onclick = function() { navigate('detail', { id: item.id, type: type }); };
-  card.onkeydown = function(e) { if (e.key === 'Enter') navigate('detail', { id: item.id, type: type }); };
   return card;
-}
-
-function createSkeletonCards(count) {
-  var cards = [];
-  for (var i = 0; i < count; i++) {
-    var card = document.createElement('div');
-    card.className = 'skeleton-card';
-    card.innerHTML = '<div class="skeleton-poster"></div><div class="skeleton-info"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>';
-    cards.push(card);
-  }
-  return cards;
-}
-
-function showError(container, message, retryFn) {
-  container.innerHTML = '';
-  var el = document.createElement('div');
-  el.className = 'error-state';
-  el.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' +
-    '<p>' + escapeHtml(message) + '</p>';
-  if (retryFn) {
-    var btn = document.createElement('button');
-    btn.className = 'error-retry-btn';
-    btn.textContent = 'Try Again';
-    btn.onclick = retryFn;
-    el.appendChild(btn);
-  }
-  container.appendChild(el);
 }
 
 function initScrollButtons() {
@@ -254,16 +215,12 @@ function initScrollButtons() {
 
 async function loadMovies(reset) {
   var page = document.querySelector('section[data-page="movies"]');
-  var grid = document.getElementById('movies-grid');
   if (reset) {
     moviePage = 1;
-    grid.innerHTML = '';
+    document.getElementById('movies-grid').innerHTML = '';
   }
   page.dataset.loaded = 'true';
-
-  if (moviePage === 1) {
-    createSkeletonCards(12).forEach(function(c) { grid.appendChild(c); });
-  }
+  showLoading(true);
 
   try {
     var genre = document.getElementById('movie-genre-filter').value;
@@ -275,31 +232,27 @@ async function loadMovies(reset) {
     if (year) params.primary_release_year = year;
 
     var data = await tmdbFetch('/discover/movie', params);
-    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
+    var grid = document.getElementById('movies-grid');
     data.results.forEach(function(item) { grid.appendChild(createCard(item, 'movie')); });
     moviePage++;
     document.getElementById('movies-load-more').classList.toggle('hidden', moviePage > data.total_pages);
   } catch (err) {
     console.error('Failed to load movies:', err);
-    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
-    if (moviePage === 1) showError(grid, 'Failed to load movies. Check your connection and try again.', function() { loadMovies(true); });
   }
+
+  showLoading(false);
 }
 
 // ===== SHOWS PAGE =====
 
 async function loadShows(reset) {
   var page = document.querySelector('section[data-page="shows"]');
-  var grid = document.getElementById('shows-grid');
   if (reset) {
     showPage = 1;
-    grid.innerHTML = '';
+    document.getElementById('shows-grid').innerHTML = '';
   }
   page.dataset.loaded = 'true';
-
-  if (showPage === 1) {
-    createSkeletonCards(12).forEach(function(c) { grid.appendChild(c); });
-  }
+  showLoading(true);
 
   try {
     var genre = document.getElementById('show-genre-filter').value;
@@ -311,15 +264,15 @@ async function loadShows(reset) {
     if (year) params.first_air_date_year = year;
 
     var data = await tmdbFetch('/discover/tv', params);
-    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
+    var grid = document.getElementById('shows-grid');
     data.results.forEach(function(item) { grid.appendChild(createCard(item, 'tv')); });
     showPage++;
     document.getElementById('shows-load-more').classList.toggle('hidden', showPage > data.total_pages);
   } catch (err) {
     console.error('Failed to load shows:', err);
-    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
-    if (showPage === 1) showError(grid, 'Failed to load shows. Check your connection and try again.', function() { loadShows(true); });
   }
+
+  showLoading(false);
 }
 
 // ===== SEARCH =====
@@ -356,8 +309,6 @@ async function handleSearch(query) {
       });
   } catch (err) {
     console.error('Search failed:', err);
-    var container = document.getElementById('search-results');
-    showError(container, 'Search failed. Please try again.', function() { handleSearch(query); });
   }
 }
 
@@ -470,8 +421,6 @@ async function loadDetail(id, type) {
     window._currentDetail = { id: id, type: type, details: details };
   } catch (err) {
     console.error('Failed to load detail:', err);
-    var detailContent = document.getElementById('detail-content');
-    if (detailContent) showError(detailContent, 'Failed to load details. Check your connection and try again.', function() { loadDetail(id, type); });
   }
 
   showLoading(false);
@@ -573,28 +522,6 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
       episodeContainer.classList.add('hidden');
     }
 
-    // Populate watch info section
-    var watchInfoEl = document.getElementById('watch-info');
-    var detailData = (window._currentDetail && window._currentDetail.details && window._currentDetail.id == id)
-      ? window._currentDetail.details : null;
-    if (!detailData) {
-      try { detailData = await tmdbFetch('/' + type + '/' + id); } catch (e) {}
-    }
-    if (detailData && watchInfoEl) {
-      var wiYear = (detailData.release_date || detailData.first_air_date || '').substring(0, 4);
-      var wiRating = detailData.vote_average ? detailData.vote_average.toFixed(1) : '';
-      var wiRuntime = detailData.runtime ? detailData.runtime + ' min' : '';
-      var wiSeasons = detailData.number_of_seasons ? detailData.number_of_seasons + ' Season' + (detailData.number_of_seasons > 1 ? 's' : '') : '';
-      var wiGenres = (detailData.genres || []).map(function(g) { return '<span class="genre-tag">' + g.name + '</span>'; }).join('');
-      var wiMeta = [wiYear, wiRating ? '⭐ ' + wiRating : '', wiRuntime || wiSeasons].filter(Boolean);
-      watchInfoEl.innerHTML =
-        '<div class="watch-info-title">' + escapeHtml(detailData.title || detailData.name || '') + '</div>' +
-        '<div class="watch-info-meta">' + wiMeta.map(function(t) { return '<span>' + t + '</span>'; }).join('') + '</div>' +
-        (wiGenres ? '<div class="watch-info-genres">' + wiGenres + '</div>' : '') +
-        (detailData.overview ? '<div class="watch-info-overview">' + escapeHtml(detailData.overview) + '</div>' : '');
-      window._currentDetail = { id: id, type: type, details: detailData };
-    }
-
     // Watch history
     var title = '';
     var posterPath = '';
@@ -641,11 +568,9 @@ async function loadEpisodes(id, season, container, player) {
     var seasonData = await tmdbFetch('/tv/' + id + '/season/' + season);
     container.innerHTML = '<h3>Episodes</h3><div class="episode-buttons"></div>';
     var btnContainer = container.querySelector('.episode-buttons');
-    var savedState = getWatchStates()[getWatchStateKey(id, 'tv')];
-    var activeEp = (savedState && savedState.episode) || 1;
     (seasonData.episodes || []).forEach(function(ep) {
       var btn = document.createElement('button');
-      btn.className = 'episode-btn' + (ep.episode_number === activeEp ? ' active' : '');
+      btn.className = 'episode-btn';
       var epName = ep.name || ('Episode ' + ep.episode_number);
       btn.textContent = ep.episode_number + '. ' + epName;
       btn.onclick = function() {
@@ -692,10 +617,38 @@ var p2pStream = {
   chunks: [],
   active: false,
   contentId: null,
+  providerId: null,
   transferBytes: 0,
   transferStart: 0,
   statsTimer: null
 };
+
+// ===== LOCAL PROVIDER BLOCK/BAN =====
+
+function getBlockedProviders() {
+  try { return JSON.parse(localStorage.getItem('streampal-blocked-providers') || '{}'); } catch (e) { return {}; }
+}
+
+function saveBlockedProviders(blocked) {
+  localStorage.setItem('streampal-blocked-providers', JSON.stringify(blocked));
+}
+
+function blockProvider(providerId, reason) {
+  var blocked = getBlockedProviders();
+  blocked[providerId] = { reason: reason || 'Blocked by user', blockedAt: Date.now() };
+  saveBlockedProviders(blocked);
+  showToast('Provider blocked locally');
+}
+
+function unblockProvider(providerId) {
+  var blocked = getBlockedProviders();
+  delete blocked[providerId];
+  saveBlockedProviders(blocked);
+}
+
+function isProviderBlocked(providerId) {
+  return !!getBlockedProviders()[providerId];
+}
 
 function startP2PStream(id, type, season, episode, iceMode) {
   stopP2PStream();
@@ -707,8 +660,10 @@ function startP2PStream(id, type, season, episode, iceMode) {
   var overlay = document.getElementById('p2p-overlay');
   var statusText = document.getElementById('p2p-status-text');
   var p2pInfo = document.getElementById('p2p-info');
+  var providerActions = document.getElementById('p2p-provider-actions');
   if (overlay) overlay.classList.remove('connected');
   if (p2pInfo) p2pInfo.classList.add('hidden');
+  if (providerActions) providerActions.classList.add('hidden');
   if (statusText) statusText.textContent = 'Searching for providers...';
 
   if (!dblockbusterState.connected) {
@@ -752,6 +707,15 @@ function requestContent(id, type, season, episode, iceMode) {
     try {
       var msg = JSON.parse(event.data);
       if (msg.type === 'content-offer' && p2pStream.active) {
+        if (msg.providerId && isProviderBlocked(msg.providerId)) {
+          dblockbusterState.ws.send(JSON.stringify({
+            type: 'content-reject',
+            providerId: msg.providerId,
+            reason: 'blocked'
+          }));
+          return;
+        }
+        p2pStream.providerId = msg.providerId || null;
         if (statusText) statusText.textContent = 'Provider found, connecting...';
         initWebRTCConnection(msg, iceMode);
       } else if (msg.type === 'content-unavailable' && p2pStream.active) {
@@ -793,8 +757,10 @@ function initWebRTCConnection(offer, iceMode) {
       var overlay = document.getElementById('p2p-overlay');
       var p2pInfo = document.getElementById('p2p-info');
       var statusText = document.getElementById('p2p-status-text');
+      var providerActions = document.getElementById('p2p-provider-actions');
       if (overlay) overlay.classList.add('connected');
       if (p2pInfo) p2pInfo.classList.remove('hidden');
+      if (providerActions) providerActions.classList.remove('hidden');
       if (statusText) statusText.textContent = 'Streaming';
 
       var connType = document.getElementById('p2p-connection-type');
@@ -818,8 +784,10 @@ function initWebRTCConnection(offer, iceMode) {
     channel.onclose = function() {
       var statusText = document.getElementById('p2p-status-text');
       var overlay = document.getElementById('p2p-overlay');
+      var providerActions = document.getElementById('p2p-provider-actions');
       if (statusText) statusText.textContent = 'Stream ended';
       if (overlay) overlay.classList.remove('connected');
+      if (providerActions) providerActions.classList.add('hidden');
       stopTransferStats();
     };
   };
@@ -964,11 +932,14 @@ function stopP2PStream() {
     p2pStream.sourceBuffer = null;
   }
   p2pStream.chunks = [];
+  p2pStream.providerId = null;
   var video = document.getElementById('p2p-video');
   if (video) {
     video.src = '';
     video.load();
   }
+  var providerActions = document.getElementById('p2p-provider-actions');
+  if (providerActions) providerActions.classList.add('hidden');
 }
 
 // ===== MY LIST (BOOKMARKS) =====
@@ -1115,43 +1086,105 @@ function getTimeAgo(timestamp) {
 
 var reportTarget = {};
 
-function openReport(id, type) {
-  reportTarget = { id: id, type: type };
-  document.getElementById('report-modal').classList.add('active');
+function openReport(id, type, providerId) {
+  reportTarget = { id: id, type: type, providerId: providerId || null };
+  var modal = document.getElementById('report-modal');
+  var providerSection = document.getElementById('report-provider-section');
+  if (providerSection) providerSection.classList.toggle('hidden', !providerId);
+  modal.classList.add('active');
 }
 
 function closeReport() {
   document.getElementById('report-modal').classList.remove('active');
   document.getElementById('report-reason').value = '';
   document.getElementById('report-details').value = '';
+  var blockCheck = document.getElementById('report-block-provider');
+  if (blockCheck) blockCheck.checked = false;
 }
 
 function submitReport() {
   var reason = document.getElementById('report-reason').value;
   if (!reason) { showToast('Please select a reason'); return; }
   var details = document.getElementById('report-details').value;
-  var payload = {
-    contentId: reportTarget.id,
-    contentType: reportTarget.type,
-    reason: reason,
-    details: details,
-    timestamp: Date.now()
-  };
+  var blockCheck = document.getElementById('report-block-provider');
 
-  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/reports', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  }).then(function(res) {
-    if (res.ok) {
-      showToast('Report submitted. Thank you!');
-    } else {
-      showToast('Report submitted. Thank you!');
-    }
-  }).catch(function() {
-    showToast('Report submitted. Thank you!');
-  });
+  if (reportTarget.providerId && blockCheck && blockCheck.checked) {
+    blockProvider(reportTarget.providerId, reason);
+    updateBlockedList();
+  }
+
+  if (reportTarget.providerId && dblockbusterState.connected) {
+    fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        providerId: reportTarget.providerId,
+        reason: reason,
+        details: details,
+        contentId: reportTarget.id ? String(reportTarget.id) : null,
+        contentType: reportTarget.type || null
+      })
+    }).catch(function() {});
+  }
+
+  showToast('Report submitted. Thank you!');
   closeReport();
+}
+
+function reportCurrentProvider() {
+  if (!p2pStream.providerId) {
+    showToast('No provider connected');
+    return;
+  }
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  openReport(watchId, watchType, p2pStream.providerId);
+}
+
+function blockCurrentProvider() {
+  if (!p2pStream.providerId) {
+    showToast('No provider connected');
+    return;
+  }
+  blockProvider(p2pStream.providerId, 'Blocked from watch page');
+  updateBlockedList();
+  stopP2PStream();
+  var statusText = document.getElementById('p2p-status-text');
+  if (statusText) statusText.textContent = 'Provider blocked. Searching for another...';
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  var season = getCookie('season');
+  var episode = getCookie('episode');
+  var iceMode = dblockbusterState.iceMode || 'stun';
+  setTimeout(function() {
+    startP2PStream(watchId, watchType, season, episode, iceMode);
+  }, 1000);
+}
+
+function updateBlockedList() {
+  var list = document.getElementById('blocked-providers-list');
+  if (!list) return;
+  var blocked = getBlockedProviders();
+  var keys = Object.keys(blocked);
+  if (keys.length === 0) {
+    list.innerHTML = '<div class="blocked-empty">No blocked providers</div>';
+    return;
+  }
+  list.innerHTML = keys.map(function(id) {
+    var entry = blocked[id];
+    var date = new Date(entry.blockedAt).toLocaleDateString();
+    return '<div class="blocked-item">' +
+      '<div class="blocked-info"><span class="blocked-id">' + id.slice(0, 12) + '...</span>' +
+      '<span class="blocked-reason">' + (entry.reason || '') + ' &middot; ' + date + '</span></div>' +
+      '<button class="blocked-unblock" data-provider="' + id + '">Unblock</button></div>';
+  }).join('');
+  list.querySelectorAll('.blocked-unblock').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      unblockProvider(this.dataset.provider);
+      updateBlockedList();
+      showToast('Provider unblocked');
+    });
+  });
 }
 
 // ===== UTILITIES =====
@@ -1692,6 +1725,15 @@ document.addEventListener('DOMContentLoaded', function() {
   var reportCancel = document.getElementById('report-cancel');
   if (reportCancel) reportCancel.addEventListener('click', closeReport);
 
+  // P2P provider actions
+  var p2pReportBtn = document.getElementById('p2p-report-btn');
+  if (p2pReportBtn) p2pReportBtn.addEventListener('click', reportCurrentProvider);
+  var p2pBlockBtn = document.getElementById('p2p-block-btn');
+  if (p2pBlockBtn) p2pBlockBtn.addEventListener('click', blockCurrentProvider);
+
+  // Initialize blocked providers list
+  updateBlockedList();
+
   // Clear history
   var clearHistoryBtn = document.getElementById('clear-history-btn');
   if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', clearHistory);
@@ -1741,21 +1783,6 @@ document.addEventListener('DOMContentLoaded', function() {
     navigate(initialRoute.page, initialRoute.data);
   } else {
     navigate('home');
-  }
-
-  // Dynamic copyright year
-  var yearEl = document.getElementById('copyright-year');
-  if (yearEl) yearEl.textContent = new Date().getFullYear();
-
-  // Back to top button
-  var backToTop = document.getElementById('back-to-top');
-  if (backToTop) {
-    window.addEventListener('scroll', function() {
-      backToTop.classList.toggle('visible', window.scrollY > 300);
-    });
-    backToTop.addEventListener('click', function() {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
   }
 
   // PWA

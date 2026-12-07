@@ -69,6 +69,11 @@
           Auto-continue where you left off
         </label>
       </div>
+      <div class="settings-divider"></div>
+      <h3>Blocked Providers</h3>
+      <div id="blocked-providers-list">
+        <div class="blocked-empty">No blocked providers</div>
+      </div>
     </div>
   </nav>
 
@@ -276,6 +281,16 @@
               <span id="p2p-peer-id"></span>
               <span id="p2p-transfer-rate"></span>
               <span id="p2p-connection-type"></span>
+            </div>
+            <div id="p2p-provider-actions" class="hidden">
+              <button id="p2p-report-btn" class="p2p-action-btn" title="Report provider">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                Report
+              </button>
+              <button id="p2p-block-btn" class="p2p-action-btn p2p-block" title="Block this provider">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+                Block
+              </button>
             </div>
           </div>
         </div>
@@ -581,6 +596,12 @@
         <option value="other">Other</option>
       </select>
       <textarea id="report-details" placeholder="Additional details (optional)"></textarea>
+      <div id="report-provider-section" class="hidden">
+        <label class="report-block-label">
+          <input type="checkbox" id="report-block-provider" checked>
+          Also block this provider locally
+        </label>
+      </div>
       <div class="modal-buttons">
         <button id="report-submit" class="btn-play">Submit</button>
         <button id="report-cancel" class="btn-outline">Cancel</button>
