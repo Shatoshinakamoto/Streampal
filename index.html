@@ -253,6 +253,20 @@
           sandbox="allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"
           allowfullscreen allow="encrypted-media; autoplay"
           src=""></iframe>
+        <div id="p2p-player" class="hidden">
+          <video id="p2p-video" autoplay playsinline controls></video>
+          <div id="p2p-overlay">
+            <div id="p2p-status">
+              <div class="p2p-spinner"></div>
+              <span id="p2p-status-text">Searching for providers...</span>
+            </div>
+            <div id="p2p-info" class="hidden">
+              <span id="p2p-peer-id"></span>
+              <span id="p2p-transfer-rate"></span>
+              <span id="p2p-connection-type"></span>
+            </div>
+          </div>
+        </div>
       </div>
       <div id="watch-controls">
         <div id="server-selector"></div>
