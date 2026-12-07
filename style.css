@@ -749,6 +749,29 @@ section[data-page].active {
   background: #000;
 }
 
+#p2p-player-overlay {
+  display: none;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+  border: 1px solid #30363d;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.p2p-overlay-content { padding: 2rem; }
+.p2p-icon { font-size: 3rem; margin-bottom: 0.5rem; }
+.p2p-overlay-content h3 { color: #e6edf3; margin: 0 0 0.5rem; }
+.p2p-title { color: #8b949e; font-size: 0.9rem; margin: 0 0 1rem; }
+.p2p-status { margin-bottom: 1rem; font-size: 0.85rem; }
+.p2p-status.online { color: #3fb950; }
+.p2p-status.offline { color: #8b949e; }
+.p2p-info { color: #8b949e; font-size: 0.85rem; margin: 0 0 1.5rem; line-height: 1.5; }
+.p2p-stats { color: #58a6ff; }
+.p2p-connect-btn, .p2p-disconnect-btn { min-width: 180px; }
+
 #watch-controls {
   max-width: 1200px;
   margin: 0 auto;

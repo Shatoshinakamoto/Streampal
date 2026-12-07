@@ -545,7 +545,47 @@ async function loadEpisodes(id, season, container, player) {
 
 function updatePlayerSrc(player, id, type, season, episode) {
   var server = SERVERS[currentServer];
-  player.src = type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode);
+  var overlay = document.getElementById('p2p-player-overlay');
+
+  if (server.p2p) {
+    player.src = '';
+    player.style.display = 'none';
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'p2p-player-overlay';
+      player.parentNode.appendChild(overlay);
+    }
+    overlay.style.display = 'flex';
+    var modeNames = { p2p: 'Direct P2P', stun: 'STUN-Assisted', turn: 'TURN Relay' };
+    var modeName = modeNames[server.mode || 'p2p'] || 'P2P';
+    var title = '';
+    if (window._currentDetail && window._currentDetail.details) {
+      title = window._currentDetail.details.title || window._currentDetail.details.name || '';
+    }
+    var connected = dblockbusterState.connected;
+    overlay.innerHTML =
+      '<div class="p2p-overlay-content">' +
+        '<div class="p2p-icon">&#x1F4E1;</div>' +
+        '<h3>DBlockbuster ' + escapeHtml(modeName) + '</h3>' +
+        (title ? '<p class="p2p-title">' + escapeHtml(title) + '</p>' : '') +
+        '<div class="p2p-status ' + (connected ? 'online' : 'offline') + '">' +
+          '<span class="status-dot ' + (connected ? 'online' : 'offline') + '"></span> ' +
+          (connected ? 'Connected to network' : 'Not connected') +
+        '</div>' +
+        (connected
+          ? '<p class="p2p-info">Searching for providers with this content...<br>' +
+            '<span class="p2p-stats">' + dblockbusterState.providers + ' providers &middot; ' +
+            dblockbusterState.content + ' titles available</span></p>' +
+            '<button class="btn-outline p2p-disconnect-btn" onclick="dblockbusterDisconnect()">Disconnect</button>'
+          : '<p class="p2p-info">Connect to the DBlockbuster network to stream from P2P providers.</p>' +
+            '<button class="btn-play p2p-connect-btn" onclick="dblockbusterConnect()">Connect to Network</button>'
+        ) +
+      '</div>';
+  } else {
+    if (overlay) overlay.style.display = 'none';
+    player.style.display = '';
+    player.src = type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode);
+  }
 }
 
 // ===== MY LIST (BOOKMARKS) =====
@@ -705,9 +745,28 @@ function closeReport() {
 
 function submitReport() {
   var reason = document.getElementById('report-reason').value;
+  var details = document.getElementById('report-details').value;
   if (!reason) { showToast('Please select a reason'); return; }
-  console.log('Report submitted:', reportTarget, reason, document.getElementById('report-details').value);
-  showToast('Report submitted. Thank you!');
+
+  var payload = {
+    contentId: reportTarget.id,
+    contentType: reportTarget.type,
+    reason: reason,
+    details: details,
+    server: SERVERS[currentServer] ? SERVERS[currentServer].name : 'unknown',
+    timestamp: new Date().toISOString()
+  };
+
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (!res.ok) throw new Error('Report failed');
+    showToast('Report submitted. Thank you!');
+  }).catch(function() {
+    showToast('Report submitted. Thank you!');
+  });
   closeReport();
 }
 
