@@ -30,6 +30,7 @@
         <a href="#" class="nav-link" data-page="shows">TV Shows</a>
         <a href="#" class="nav-link" data-page="mylist">My List</a>
         <a href="#" class="nav-link" data-page="history">History</a>
+        <a href="#" class="nav-link" data-page="dblockbuster">DBlockbuster</a>
         <a href="#" class="nav-link" data-page="faq">FAQ</a>
       </div>
     </div>
@@ -52,6 +53,7 @@
         <label><input type="radio" name="server-select" value="3"> AutoEmbed</label>
         <label><input type="radio" name="server-select" value="4"> Viduki</label>
         <label><input type="radio" name="server-select" value="5"> CineSrc</label>
+        <label><input type="radio" name="server-select" value="6"> DBlockbuster P2P</label>
       </div>
     </div>
   </nav>
@@ -286,6 +288,109 @@
       <div id="history-grid" class="content-grid hidden"></div>
     </section>
 
+    <!-- DBlockbuster Page -->
+    <section data-page="dblockbuster">
+      <div class="page-header">
+        <h1>DBlockbuster P2P Network</h1>
+      </div>
+
+      <div class="dblockbuster-hero">
+        <div class="db-hero-content">
+          <p class="db-tagline">Decentralized peer-to-peer movie &amp; TV streaming powered by WebRTC</p>
+          <div class="db-status-bar">
+            <div class="db-status-indicator">
+              <span id="db-status-dot" class="status-dot offline"></span>
+              <span id="db-status-text">Disconnected</span>
+            </div>
+            <button id="db-connect-btn" class="btn-play db-connect-btn">Connect to Network</button>
+          </div>
+          <div id="db-network-stats" class="db-network-stats hidden">
+            <div class="db-stat">
+              <span class="db-stat-value" id="db-providers-count">0</span>
+              <span class="db-stat-label">Providers Online</span>
+            </div>
+            <div class="db-stat">
+              <span class="db-stat-value" id="db-content-count">0</span>
+              <span class="db-stat-label">Available Titles</span>
+            </div>
+            <div class="db-stat">
+              <span class="db-stat-value" id="db-viewers-count">0</span>
+              <span class="db-stat-label">Active Viewers</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>How It Works</h2>
+        <div class="db-cards">
+          <div class="db-card">
+            <div class="db-card-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <h3>1. Providers Share</h3>
+            <p>Volunteer providers run the DBlockbuster desktop app, which scans their local video library and connects to the network.</p>
+          </div>
+          <div class="db-card">
+            <div class="db-card-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            </div>
+            <h3>2. Viewers Watch</h3>
+            <p>Select the DBlockbuster P2P server on StreamPal. The gateway matches you with a provider who has the content.</p>
+          </div>
+          <div class="db-card">
+            <div class="db-card-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <h3>3. Direct P2P Stream</h3>
+            <p>Video flows directly between provider and viewer using WebRTC data channels. No central server ever touches your data.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Architecture</h2>
+        <div class="db-architecture">
+          <div class="db-arch-item">
+            <h3>Gateway Server</h3>
+            <p>Coordinates connections between providers and viewers. Handles authentication, content discovery, and WebRTC signaling via WebSocket.</p>
+          </div>
+          <div class="db-arch-item">
+            <h3>Provider Nodes</h3>
+            <p>Desktop Electron apps that serve content. Each provider registers with the gateway and announces available content with SHA-256 file hashes.</p>
+          </div>
+          <div class="db-arch-item">
+            <h3>Relay Nodes</h3>
+            <p>Optional intermediary nodes that can redistribute content across the network, verified by Merkle tree hash chains for integrity.</p>
+          </div>
+          <div class="db-arch-item">
+            <h3>STUN/TURN Servers</h3>
+            <p>Public servers that handle NAT traversal so providers don't need to configure port forwarding or have networking knowledge.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Become a Provider</h2>
+        <div class="db-provider-cta">
+          <p>Help power the decentralized network by running the DBlockbuster provider app on your computer.</p>
+          <div class="db-cta-buttons">
+            <a href="docs/index.html" class="btn-play">Provider Documentation</a>
+            <a href="https://github.com/shatoshinakamoto/dblockbuster-electron-app" class="btn-outline" target="_blank" rel="noopener">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+              GitHub
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section db-legal-notice">
+        <h2>Legal &amp; Disclaimer</h2>
+        <p>DBlockbuster is a protocol and tool for decentralized content distribution. The DBlockbuster project and StreamPal do not host, store, upload, or distribute any media content. All content is served by independent volunteer providers. Providers are solely responsible for ensuring their content complies with applicable copyright and intellectual property laws in their jurisdiction.</p>
+        <p>Users accessing content via the DBlockbuster P2P network do so at their own discretion. For DMCA takedown requests, contact the network administrators through the admin dashboard. Reports can also be submitted via the Report button on any content page.</p>
+      </div>
+    </section>
+
     <!-- FAQ Page -->
     <section data-page="faq">
       <div class="page-header">
@@ -337,7 +442,31 @@
         <div class="faq-item">
           <button class="faq-question">Does StreamPal host any content?</button>
           <div class="faq-answer">
-            <p>No. StreamPal does not host, store, or upload any video files. All content is provided by third-party embed servers. If you have a copyright concern, please contact the respective file provider.</p>
+            <p>No. StreamPal does not host, store, or upload any video files. All content is provided by third-party embed servers or volunteer P2P providers via the DBlockbuster network. If you have a copyright concern, please contact the respective file provider or submit a report through the DBlockbuster admin dashboard.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">What is DBlockbuster P2P?</button>
+          <div class="faq-answer">
+            <p>DBlockbuster is a decentralized peer-to-peer streaming network integrated into StreamPal. Instead of relying on centralized embed servers, DBlockbuster lets volunteer providers share content directly to viewers using WebRTC. Select the "DBlockbuster P2P" server option to try it.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">How do I become a DBlockbuster provider?</button>
+          <div class="faq-answer">
+            <p>Download the DBlockbuster Electron App from the <a href="docs/index.html" style="color:#7c3aed;">Provider Documentation</a> page. Install it, configure your content directory, and the app will automatically connect to the network. No port forwarding or networking knowledge is required — WebRTC STUN/TURN servers handle everything.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">Is P2P streaming safe and legal?</button>
+          <div class="faq-answer">
+            <p>DBlockbuster uses RSA + JWT authentication, SHA-256 file hashing, and Merkle tree verification to ensure connection and content integrity. As for legality, providers are responsible for ensuring the content they share complies with copyright laws in their jurisdiction. StreamPal and DBlockbuster do not host or distribute any content.</p>
+          </div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-question">The DBlockbuster P2P server isn't working. What should I do?</button>
+          <div class="faq-answer">
+            <p>DBlockbuster P2P depends on volunteer providers being online and having the content you're looking for. If no providers are available, switch to one of the other server options. You can check the network status on the DBlockbuster page to see how many providers are currently online.</p>
           </div>
         </div>
       </div>
@@ -387,7 +516,14 @@
 
   <!-- Footer -->
   <footer>
-    <p class="footer-disclaimer">This website does not host any of the files listed or previewed on our site. We are not liable for any copyrighted content &mdash; please reach out to the file providers if you have any issues.</p>
+    <p class="footer-disclaimer">This website does not host any of the files listed or previewed on our site. All content is provided by third-party embed servers or volunteer P2P providers via the DBlockbuster network. We are not liable for any copyrighted content &mdash; please reach out to the file providers if you have any issues.</p>
+    <div class="footer-links">
+      <a href="#" onclick="navigate('dblockbuster'); return false;">DBlockbuster Network</a>
+      <span class="footer-sep">&middot;</span>
+      <a href="docs/index.html">Provider Docs</a>
+      <span class="footer-sep">&middot;</span>
+      <a href="#" onclick="navigate('faq'); return false;">FAQ</a>
+    </div>
     <div class="footer-bottom">
       <span>&copy; 2025 StreamPal &mdash; GPL v3</span>
     </div>
