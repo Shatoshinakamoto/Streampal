@@ -763,13 +763,19 @@ function updateMovieContainer() {
       player.setAttribute('src', `https://vidsrc.sh/embed/movie/${id}`);
     }
     if (server === 2) {
-      player.setAttribute('src', `https://vidcore.net/movie/${id}`);
+      player.setAttribute('src', `https://embedwave.cc/embed/movie/${id}`);
     }
     if (server === 3) {
-      player.setAttribute('src', `https://vidsrcapi.com/embed/movie/${id}`);
+      player.setAttribute('src', `https://vidcore.org/embed/movie/${id}`);
     }
     if (server === 4) {
-      player.setAttribute('src', `https://chromiumsrc.pages.dev/embed?movie=${id}`);
+      player.setAttribute('src', `https://autoembed.me/movie/tmdb/${id}`);
+    }
+    if (server === 5) {
+      player.setAttribute('src', `https://www.viduki.net/1/movie/${id}`);
+    }
+    if (server === 6) {
+      player.setAttribute('src', `https://cinesrc.st/embed/movie/${id}`);
     }
   }
 }
@@ -920,17 +926,11 @@ function updateTvPlayer(season, episode) {
   var i = 1
   for (var v of document.getElementsByName("episode")) {
     if (v.getAttribute('data-tag') === 'checked') {
-      console.log('Found!');
       v.removeAttribute('data-tag');
     }
     if (i === parseInt(episode)) {
-      console.log('YESS!')
       v.setAttribute('data-tag', 'checked');
-      console.log(i);
-      console.log(v);
     }
-    console.log(i);
-    console.log(v);
     i = i + 1;
   }
   i = 1;
@@ -965,13 +965,19 @@ function updateTvPlayer(season, episode) {
     tvPlayer.setAttribute('src', `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`);
   }
   if (server === 2) {
-    tvPlayer.setAttribute('src', `https://vidcore.net/tv/${id}/${season}/${episode}`);
+    tvPlayer.setAttribute('src', `https://embedwave.cc/embed/tv/${id}/${season}/${episode}`);
   }
   if (server === 3) {
-    tvPlayer.setAttribute('src', `https://vidsrcapi.com/embed/tv/${id}/${season}/${episode}`);
+    tvPlayer.setAttribute('src', `https://vidcore.org/embed/tv/${id}/${season}/${episode}`);
   }
   if (server === 4) {
-    tvPlayer.setAttribute('src', `https://chromiumsrc.pages.dev/embed?tv=${id}&s=${season}&e=${episode}`);
+    tvPlayer.setAttribute('src', `https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`);
+  }
+  if (server === 5) {
+    tvPlayer.setAttribute('src', `https://www.viduki.net/1/tv/${id}/${season}/${episode}`);
+  }
+  if (server === 6) {
+    tvPlayer.setAttribute('src', `https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`);
   }
 }
 
