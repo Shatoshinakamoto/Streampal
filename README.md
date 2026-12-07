@@ -1,59 +1,76 @@
 # StreamPal
 
-A free movie and TV show browsing website built as a static HTML/JavaScript single-page application. StreamPal uses the TMDB (The Movie Database) API to discover, search, and browse content, with multiple embed server options for viewing.
+![CM-Badge-2](https://github.com/shatoshinakamoto/streampal/blob/main/assets/CM-Badge-2.png)
 
-## Features
+StreamPal is a free streaming search engine and Progressive Web App (PWA) that aggregates video content from multiple third-party server providers. It does not host any files directly. StreamPal uses the TMDB API for movie and TV show metadata.
 
-- **Movie & TV Show Browsing** - Popular, trending, and categorized content powered by TMDB
-- **Genre Channels** - Browse by Action, Comedy, Drama, Horror, Sci-Fi, Animation, Documentary, and Romance
-- **Search** - Find any movie or TV show in the TMDB database
-- **Bookmarks** - Save your favorite content for quick access (stored locally)
-- **Watch History** - Automatically tracks what you've watched
-- **Multiple Servers** - Choose from several embed providers for playback
-- **Season & Episode Selection** - Full TV show navigation with season/episode pickers
-- **Content Reporting** - Report problematic content for moderation review
-- **Progressive Web App** - Install as a standalone app on any device
-- **Responsive Design** - Works on desktop, tablet, and mobile
-- **No Backend Required** - Runs entirely as a static site
+## DBlockbuster P2P Network
 
-## Getting Started
+StreamPal includes **DBlockbuster**, a decentralized peer-to-peer (P2P) movie and TV show streaming network. DBlockbuster allows volunteer content providers to serve video directly to viewers using WebRTC, with no centralized file hosting.
 
-1. Clone the repository
-2. Open `index.html` in a browser, or serve with any static file server
-3. Browse movies and TV shows from the Home, Movies, TV Shows, or Channels tabs
-4. Select content and navigate to the Watch tab to view
+### How It Works
 
-## Project Structure
+1. **Providers** run the [DBlockbuster Electron App](https://github.com/shatoshinakamoto/dblockbuster-electron-app) on their computer
+2. The app connects to the **Gateway Server** via WebSocket (RSA + JWT authentication)
+3. **Viewers** on StreamPal select the DBlockbuster P2P server option
+4. The gateway matches viewers with providers and facilitates **WebRTC** peer-to-peer streaming
+5. Video data flows directly from provider to viewer using the **ChunkData binary protocol**
 
-```
-index.html          - Main application page (single-page app)
-script.js           - Core application logic (TMDB API, navigation, bookmarks, reporting)
-script2.js          - UI animations and logo effects
-style.css           - Main stylesheet (dark theme)
-styleanimation.css  - CSS keyframe animations
-manifest.json       - PWA manifest
-pwabuilder-sw.js    - Service worker for PWA support
-sitemap.xml         - Sitemap for search engines
-assets/             - Images, logos, icons, and fonts
-docs/               - Additional documentation
-```
+### Key Technical Features
 
-## Tech Stack
+- **WebRTC STUN/TURN** for NAT traversal (no port forwarding needed)
+- **RSA + JWT challenge-response** authentication
+- **SHA-256 file hashing** with tamper detection
+- **Merkle tree verification** for relay node integrity
+- **Cloudflare Tunnel** fallback for restrictive networks
+- **Custom ChunkData binary protocol** (1044-byte header frames)
+- **4 client types**: Requester, Provider, Broadcaster, Streamer
 
-- **HTML5 / CSS3 / Vanilla JavaScript** - No frameworks or build tools
-- **Bootstrap 5.1.3** - Grid and utility classes (CDN)
-- **TMDB API v3** - Movie and TV show metadata
-- **localStorage** - Bookmarks, watch history, and reports
-- **Service Worker** - Offline PWA support
+### DBlockbuster Repositories
 
-## Content Reporting
+| Repository | Description |
+|---|---|
+| [dblockbuster-electron-app](https://github.com/shatoshinakamoto/dblockbuster-electron-app) | Public Electron desktop app for content providers |
+| [dblockbuster-old-private](https://github.com/shatoshinakamoto/dblockbuster-old-private) | Private admin/moderation dashboard |
+| [dblockbuster-security](https://github.com/shatoshinakamoto/dblockbuster-security) | Private security modules (tamper detection, hash verification) |
 
-Users can report problematic content from the Watch tab using the Report button. Reports are stored locally and intended for review through a separate moderation system.
+## Current Features
+
+- Functioning Progressive Web App (installable via browser)
+- Watch History and Bookmarks
+- Netflix-style scroll layout
+- Single-page application (no page reloads)
+- 7 server providers including DBlockbuster P2P
+- Sandboxed and non-sandboxed embedded video players
+- Full search functionality via TMDB API
+- Server selector on watch pages
+- Season and episode selectors for TV shows
+- DBlockbuster network status and connection management
+- Comprehensive FAQ section
+- Provider documentation with step-by-step setup guide
+
+## Becoming a Provider
+
+Visit the [Provider Documentation](docs/index.html) for a complete guide on:
+
+- Downloading and installing the DBlockbuster Electron App
+- Setting up your content directory structure
+- Configuring connection settings
+- Understanding the network architecture
+- Legal responsibilities and compliance
 
 ## Disclaimer
 
-StreamPal does not host any video content. All media is sourced from third-party embed providers. StreamPal functions as a search and discovery interface powered by the TMDB API. If you have concerns about specific content, please contact the relevant embed provider directly.
+- StreamPal does not host, store, upload, or distribute any media content
+- All content is served by third-party server providers or volunteer P2P providers
+- StreamPal is not responsible for content served by any provider
+- Users are solely responsible for ensuring they comply with applicable copyright laws
+- This product uses the TMDB API but is not endorsed or certified by TMDB
+- If you have issues with content displayed, contact the respective server provider
+- For DMCA concerns, reports can be submitted through the DBlockbuster admin dashboard
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
+GPL v3
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/K3K61ROI4I)

@@ -1,9 +1,5 @@
 let Autohide = false;
-var server = 1;
-const TMDB_TOKEN = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA';
-function tmdbHeaders() {
-  return { 'accept': 'application/json', 'authorization': TMDB_TOKEN };
-}
+var server = 3;
 const TodaysDate = new Date();
 const currentYear = new Date().getFullYear();
 const timer = ms => new Promise(res => setTimeout(res, ms));
@@ -11,14 +7,42 @@ var imdbId;
 var namee;
 var Id;
 var objlist = [];
+var adServersList = [];
+var AdServersInfo = {
+  'id': null,
+  'ep': null,
+  'season': null,
+}
 var Bookmarks = [];
 var BookmarksJson;
+
+var DBLOCKBUSTER_CONFIG = {
+  gatewayUrl: 'wss://gateway.dblockbuster.com',
+  apiBaseUrl: 'https://api.dblockbuster.com',
+  reconnectInterval: 5000,
+  heartbeatInterval: 30000
+};
+
+var dblockbusterState = {
+  connected: false,
+  ws: null,
+  providers: [],
+  availableContent: { movies: [], tv: [] },
+  heartbeatTimer: null,
+  reconnectTimer: null
+};
 
 window.open = function(text) { console.log('tried to Open: ' + text); return true; };
 
 //Override Existing Window.alert function to combat popups and alerts!
 window.alert = function(text) { console.log('tried to alert: ' + text); return true; };
 
+//Window built in ads blocked!!
+/*onbeforeunload = (event) => { event.preventDefault; console.log("prevented redirect!") };
+window.onbeforeunload = function(event) {
+  console.log("prevented Redirect!");
+  event.preventDefault;
+}*/
 
 //Register events in the onload to ensure elements are loaded!
 window.onload = async function() {
@@ -38,6 +62,30 @@ window.onload = async function() {
     upgradeBookmarkVersion();
     BookmarksJson = JSON.parse(localStorage.getItem('bookmarks'));
   }
+  //document.getElementById('').addEventListener()
+  //document.getElementById('framez').addEventListener('change', sndbx);
+  /*setInterval(function (){
+      console.log('howdy');
+      document.getElementById('framez').innerHTML = "<blank><blank>";
+      document.getElementById('framez').textContent = '';
+      var elem = document.getElementById('framez');
+      elem.children = null;
+      elem.textContent = null;
+      elem.nodeValue = "";
+  }, 1);*/
+  /*
+  window.addEventListener("message", receiveMessage, false);
+  window.addEventListener("pageshow", receiveMessage, false);
+  function receiveMessage(event) {
+    // Use event.origin here like
+    if(event.origin == "https://127.0.0.1:3000"){
+    // code here to block/unblock access ... a method like the one in user1646111's post can be good.
+    }
+    else{
+      event.preventDefault();
+    // code here to block/unblock access ... a method like the one in user1646111's post can be good.
+    }
+  }*/
   movieinitexample();
   await timer(1000);
   movieinitstonerexample();
@@ -71,7 +119,48 @@ window.onload = async function() {
       }
     }
   }
+  /*var iframes = document.querySelectorAll('iframe');
+  [].forEach.call(iframes, function(iframe) {
+    // do whatever
+    iframe.contentWindow.onload = function() {
+      console.log('iframe is completely loaded');
+      iframe.contentWindow.alert = function(text) { console.log('tried to alert: ' + text); return true; };
+      iframe.contentWindow.open = function(text) { console.log('tried to Open: ' + text); return true; };
+    }
+    //div.style.color = "red";
+  });*/
+  /* const iframe = document.querySelector('watchMoviePlayer');
+   console.log(iframe);
+   iframe.onload = function() {
+     console.log('iframe is completely loaded');
+     iframe.contentWindow.alert = function(text) { console.log('tried to alert: ' + text); return true; };
+     iframe.contentWindow.open = function(text) { console.log('tried to Open: ' + text); return true; };
+     iframe.contentWindow.onload = function() {
+       var script = document.createElement('script');
+       script.src = 'https://john1234brown.github.io/streampal/adblocker.js';
+       script.onload = function() {
+         console.log('your script have been loaded');
+       }
+       document.body.appendChild(script);
+     }
+   }
+   const iframe2 = document.querySelector('watchTvPlayer');
+   console.log(iframe2);
+   iframe2.onload = function() {
+     console.log('iframe is completely loaded');
+     iframe2.contentWindow.alert = function(text) { console.log('tried to alert: ' + text); return true; };
+     iframe2.contentWindow.open = function(text) { console.log('tried to Open: ' + text); return true; };
+     iframe2.contentWindow.onload = function() {
+       var script = document.createElement('script');
+       script.src = 'https://john1234brown.github.io/streampal/adblocker.js';
+       script.onload = function() {
+         console.log('your script have been loaded');
+       }
+       iframe2.contentDocument.body.appendChild(script);
+     }
+   }*/
 }
+//updateTvContainer();
 
 function updatewatchIdAndEtc(id, type, name) {
   const d = new Date();
@@ -96,14 +185,17 @@ async function updateWatchHistoryContainers() {
       document.getElementById("tvHistorylist").innerHTML = "";
       document.getElementById("movieHistorylist").innerHTML = "";
       for (var tvobj of historyJson.tv.reverse()) {
+        //console.log(tvobj);
         fetch(`https://api.themoviedb.org/3/tv/${tvobj.id}?language=en-US`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((json) => {
+            //console.log(data);
+            //console.log(json.media_type);
             var overview;
             if (json.overview) {
               overview = json.overview.substring(0, 200);
@@ -128,13 +220,15 @@ async function updateWatchHistoryContainers() {
               document.getElementById("tvHistorylist").appendChild(newelement);
             }
           }).catch(e => {
+            //console.log(e);
           });
       }
       for (var movieobj of historyJson.movies.reverse()) {
+        //console.log(movieobj);
         fetch(`https://api.themoviedb.org/3/movie/${movieobj.id}?language=en-US`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
@@ -161,6 +255,7 @@ async function updateWatchHistoryContainers() {
             newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
             document.getElementById("movieHistorylist").appendChild(newelement);
           }).catch(e => {
+            //console.log(e);
           });
       }
     }
@@ -179,6 +274,7 @@ function bookmarkInit() {
       switch (type) {
         case "tv":
           if (jsons.tv.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('found it!');
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
             return;
           } else {
@@ -187,6 +283,7 @@ function bookmarkInit() {
           }
         case "movie":
           if (jsons.movies.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('found it!');
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
             return;
           } else {
@@ -198,6 +295,7 @@ function bookmarkInit() {
       }
       /* Deprecated!
       if (jsons.find(tree => tree.id === id)) {
+        //console.log('found it!');
         document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
       } else {
         document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
@@ -217,11 +315,13 @@ async function bookmarkUpdate() {
         fetch(`https://api.themoviedb.org/3/tv/${tvid}?language=en-US`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((json) => {
+            //console.log(data);
+            //console.log(json.media_type);
             var overview;
             if (json.overview) {
               overview = json.overview.substring(0, 200);
@@ -246,6 +346,7 @@ async function bookmarkUpdate() {
               document.getElementById("bookmarklist").appendChild(newelement);
             }
           }).catch(e => {
+            //console.log(e);
           });
       }
     }
@@ -254,7 +355,7 @@ async function bookmarkUpdate() {
         fetch(`https://api.themoviedb.org/3/movie/${movieid}?language=en-US`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
@@ -281,6 +382,7 @@ async function bookmarkUpdate() {
             newelement.setAttribute("onclick", `cardclicked(${json.id}, "${json.title}", "movie");`);
             document.getElementById("moviebookmarklist").appendChild(newelement);
           }).catch(e => {
+            //console.log(e);
           });
       }
     }
@@ -295,13 +397,16 @@ function upgradeBookmarkVersion() {
       "movies": [],
       "tv": []
     }
+    //console.log('been logged', bookmarksJson2.movies);
     if (bookmarksJson2.movies === undefined && bookmarksJson2.tv === undefined) {
       for (obj of bookmarksJson2) {
         if (obj.type !== null) {
           if (obj.type === "tv") {
             newJsonStyle.tv.push(obj.id.toString());
+            //console.log('type tv', obj.id, obj.type);
           } else {
             newJsonStyle.movies.push(obj.id.toString());
+            //console.log('type movie', obj.id, obj.type);
           }
         }
       }
@@ -313,20 +418,26 @@ function upgradeBookmarkVersion() {
 
 function bookmarkCard(OGObj) {
   if (localStorage.getItem('bookmarks')) {
+    //console.log("bookmarks Found!");
     try { document.getElementById('bookmarkContainerAll').removeAttribute('style'); } catch (e) { console.log('already shown!') };
     //var id = document.getElementById(OGObj.id).getAttribute('data-id');
     //var type = document.getElementById(OGObj.id).getAttribute('data-type');
     var id = OGObj.getAttribute('data-id');
     var type = OGObj.getAttribute('data-type');
+    //console.log(id);
+    //console.log(type);
     if (id) {
       var bookmarksJson2 = JSON.parse(localStorage.getItem('bookmarks'));
+      //console.log(bookmarks);
       switch (type) {
         case "tv":
           if (bookmarksJson2.tv.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('Found it!');
             bookmarksJson2.tv = bookmarksJson2.tv.filter(x => parseInt(x) !== parseInt(id));
             OGObj.setAttribute('src', 'assets/bookmarkfilled.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
           } else {
+            //console.log("Boookmarking IT!");
             OGObj.setAttribute('src', 'assets/bookmark.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
             bookmarksJson2.tv.push(id);
@@ -336,10 +447,12 @@ function bookmarkCard(OGObj) {
           return;
         case "movie":
           if (bookmarksJson2.movies.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('Found it!');
             bookmarksJson2.movies = bookmarksJson2.movies.filter(x => parseInt(x) !== parseInt(id));
             OGObj.setAttribute('src', 'assets/bookmarkfilled.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
           } else {
+            //console.log("Boookmarking IT!");
             OGObj.setAttribute('src', 'assets/bookmark.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
             bookmarksJson2.movies.push(id);
@@ -352,6 +465,7 @@ function bookmarkCard(OGObj) {
       }
     }
   } else {
+    //console.log("Not Found No Bookmarks Executed!");
     var newJsonStyle = {
       "movies": [],
       "tv": []
@@ -364,10 +478,8 @@ function bookmarkCard(OGObj) {
       switch (type) {
         case "tv":
           newJsonStyle.tv.push(id);
-          break;
         case "movie":
           newJsonStyle.movies.push(id);
-          break;
         default:
           break;
       }
@@ -468,7 +580,9 @@ function updateHistory(id, type, season, episode) {
 
 
 function bookmark() {
+  //console.log('Bookmark Clicked!');
   if (localStorage.getItem('bookmarks')) {
+    //console.log("bookmarks Found!");
     var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
     var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
     if (id) {
@@ -476,10 +590,12 @@ function bookmark() {
       switch (type) {
         case "tv":
           if (bookmarksJson.tv.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('Found it!');
             bookmarksJson.tv = bookmarksJson.tv.filter(x => parseInt(x) !== parseInt(id));
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
           } else {
+            //console.log("Boookmarking IT!");
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
             bookmarksJson.tv.push(id);
@@ -489,10 +605,12 @@ function bookmark() {
           return;
         case "movie":
           if (bookmarksJson.movies.find(tree => parseInt(tree) === parseInt(id))) {
+            //console.log('Found it!');
             bookmarksJson.movies = bookmarksJson.movies.filter(x => parseInt(x) !== parseInt(id));
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
           } else {
+            //console.log("Boookmarking IT!");
             document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmark.png');
             //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmark.png');
             bookmarksJson.movies.push(id);
@@ -505,23 +623,25 @@ function bookmark() {
       }
     }
   } else {
+    //console.log("Not Found No Bookmarks Executed!");
     var newJsonStyle = {
       "movies": [],
       "tv": []
     }
-    var id = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
-    var type = document.cookie.split('; ').find((row) => row.startsWith('watchType='))?.split('=')[1];
+    //var id = document.getElementById(OGObj.id).getAttribute('data-id');
+    var id = OGObj.getAttribute('data-id');
+    var type = OGObj.getAttribute('data-type');
+    //var type = document.getElementById(OGObj.id).getAttribute('data-type');
     if (id && type) {
       switch (type) {
         case "tv":
           newJsonStyle.tv.push(id);
-          break;
         case "movie":
           newJsonStyle.movies.push(id);
-          break;
         default:
           break;
       }
+      //document.getElementById(OGObj.id).setAttribute('src', 'assets/bookmarkfilled.png');
       document.getElementById("bookmarkButton").setAttribute('src', 'assets/bookmarkfilled.png');
       localStorage.setItem('bookmarks', JSON.stringify(newJsonStyle));
       bookmarkUpdate();
@@ -542,6 +662,7 @@ function bookmarkHovered() {
 function bookmarkCardHovered(obj) {
   //var src = document.getElementById("bookmarkButton").getAttribute('src');
   if (obj.src.split('assets/')[1] === "bookmarkfilled.png") {
+    //console.log(obj.src.split('assets/')[1]);
     document.getElementById(obj.id).setAttribute('src', 'assets/bookmark.png');
   } else {
     document.getElementById(obj.id).setAttribute('src', 'assets/bookmarkfilled.png');
@@ -557,20 +678,25 @@ function updatewatchType(type) {
 
 function updateSearchContainerbyPage(n) {
   var result = document.getElementById('searchbox').value;
+  //console.log(result2);
+  //console.log(result);
   if (result) {
     var query = encodeURIComponent(encodeURI(result.replaceAll(' ', '-')).toString()).toString();
+    //console.log(query);
     try {
       fetch(`https://api.themoviedb.org/3/search/multi?query=${query}&language=en-US&page=${parseInt(n)}&append_to_response=external_ids`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           document.getElementById("searchlist").innerHTML = "";
           for (var json of data.results) {
             if (json.media_type !== "person") {
+              //console.log(json.media_type);
               var overview;
               if (json.overview) {
                 overview = json.overview.substring(0, 200);
@@ -609,6 +735,7 @@ function updateSearchContainerbyPage(n) {
                 if (localStorage.getItem('bookmarks')) {
                   if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
                     bookmarksrc = "assets/bookmarkfilled.png";
+                    //console.log('FOUND BOOOKMARK');
                   }
                 }
                 newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-5-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
@@ -629,6 +756,7 @@ function updateSearchContainerbyPage(n) {
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
     } catch (e) {
       console.log(e);
@@ -637,23 +765,29 @@ function updateSearchContainerbyPage(n) {
 }
 
 function updateSearchContainerbySearch() {
+  //console.log('search bar was updated! event fired Successfully');
   //var result = document.getElementById("searchbox").getAttribute('value');
   var result = document.getElementById('searchbox').value;
+  //console.log(result2);
+  //console.log(result);
   if (result) {
     var query = encodeURIComponent(encodeURI(result.replaceAll(' ', '-')).toString()).toString();
+    //console.log(query);
     try {
       fetch(`https://api.themoviedb.org/3/search/multi?query=${query}&language=en-US&append_to_response=external_ids`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           document.getElementById("pagelist").innerHTML = "";
           document.getElementById("searchlist").innerHTML = "";
           for (var json of data.results) {
             if (json.media_type !== "person") {
+              //console.log(json.media_type);
               var overview;
               if (json.overview) {
                 overview = json.overview.substring(0, 200);
@@ -692,6 +826,7 @@ function updateSearchContainerbySearch() {
                 if (localStorage.getItem('bookmarks')) {
                   if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
                     bookmarksrc = "assets/bookmarkfilled.png";
+                    //console.log('FOUND BOOOKMARK');
                   }
                 }
                 newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-5-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
@@ -729,6 +864,7 @@ function updateSearchContainerbySearch() {
             document.getElementById("pagelist").appendChild(pageelement);
           }
         }).catch(e => {
+          //console.log(e);
         });
     } catch (e) {
       console.log(e);
@@ -757,26 +893,87 @@ function updateMovieContainer() {
     id = cookieValue;
     //updateMovieAdServers(id);
     updateHistory(id, "movie", null, null);
-    var player = document.getElementById("watchMoviePlayer");
-    player.removeAttribute('sandbox');
     if (server === 1) {
-      player.setAttribute('src', `https://vidsrc.sh/embed/movie/${id}`);
+      fetch(`https://api.themoviedb.org/3/movie/${id}/external_ids`, {
+        method: 'GET',
+        headers: {
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+          'content-type': 'application/json;charset=utf-8'
+        }
+      }).then((response) => response.json())
+        .then((data) => {
+          console.log(data);
+          //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+          document.getElementById("watchMoviePlayer").setAttribute('src', `https://dbgo.fun/imdb.php?id=${data.imdb_id}`);
+          //console.log(data);
+        }).catch(e => {
+          //console.log(e);
+        });
     }
     if (server === 2) {
-      player.setAttribute('src', `https://embedwave.cc/embed/movie/${id}`);
+      document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+      document.getElementById("watchMoviePlayer").setAttribute('src', 'https://databasegdriveplayer.xyz/player.php?tmdb=' +id+'/');//13612
     }
     if (server === 3) {
-      player.setAttribute('src', `https://vidcore.org/embed/movie/${id}`);
+      document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+      //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+      document.getElementById("watchMoviePlayer").setAttribute('src', 'https://vsembed.ru/embed/'+id+'/');//13612
     }
+
     if (server === 4) {
-      player.setAttribute('src', `https://autoembed.me/movie/tmdb/${id}`);
+      //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+      document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+      document.getElementById("watchMoviePlayer").setAttribute('src', `https://www.2embed.org/embed/tmdb/movie?id=${id}/`);//13612
     }
+
     if (server === 5) {
-      player.setAttribute('src', `https://www.viduki.net/1/movie/${id}`);
+      try {
+        document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+        fetch(`https://api.themoviedb.org/3/movie/${id}/external_ids`, {
+          method: 'GET',
+          headers: {
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+            'content-type': 'application/json;charset=utf-8'
+          }
+        }).then((response) => response.json())
+          .then((data) => {
+            console.log(data);
+            document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+            //document.getElementById("watchMoviePlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+            document.getElementById("watchMoviePlayer").setAttribute('src', `https://gomo.to/movie/${data.imdb_id}/`);
+            //console.log(data);
+          }).catch(e => {
+            ////console.log(e);
+          });
+      } catch (e) { //console.log(e); }
+      }
     }
-    if (server === 6) {
-      player.setAttribute('src', `https://cinesrc.st/embed/movie/${id}`);
-    }
+
+      if (server === 6) {
+        try {
+          console.log('updating to server 6',server);
+          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('src', 'https://superembed.streampal.repl.co/?video_id='+id+'&tmdb=1');
+          //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+          /*var Loc = (server - 6);
+          if (adServersList[Loc].server === "doodstream" || adServersList[Loc].server === "streamsb" || adServersList[Loc].server === "highload" || adServersList[Loc].server === "fembed" || adServersList[Loc].server === "vidcloud" || adServersList[Loc].server === "mixdrop") {
+            //console.log("Its sandbox detection so removing sandbox please have ad blocker or brave browser recommended!");
+            document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          } else { document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"); }*/
+          //document.getElementById("watchMoviePlayer").setAttribute('src', adServersList[Loc].url);
+        } catch (e) { return; }
+      }
+
+      if (server === 7) {
+        if (requestDblockbusterStream(id, 'movie')) {
+          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('src', 'about:blank');
+        } else {
+          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('src', 'about:blank');
+        }
+      }
   }
 }
 
@@ -801,11 +998,12 @@ function updateTvContainer() {
     fetch(`https://api.themoviedb.org/3/tv/${id}?language=en-US&append_to_response=external_ids`, {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         document.getElementById("listofseasons").innerHTML = "";
         objlist = [];
         for (var json of data.seasons) {
@@ -834,8 +1032,10 @@ function updateTvContainer() {
             }*/
           }
         }
+        //console.log(objlist);
         getepisodes(season);
       }).catch(e => {
+        ////console.log(e);
       });
 
   }
@@ -852,11 +1052,16 @@ function updateServer(n) {
     /*var i = 1;
     for (var v of document.getElementsByName("server")) {
     if (v.getAttribute('data-tag') === 'checked') {
+      //console.log('Found!');
       v.removeAttribute('data-tag');
     }
     if (parseInt(i) === parseInt(server)) {
+      //console.log('YESS!')
       v.setAttribute('data-tag', 'checked');
     }
+    //console.log(server);
+    //console.log(i);
+    //console.log(v);
     i = i + 1;
   }*/
     const d = new Date();
@@ -868,11 +1073,16 @@ function updateServer(n) {
     var i = 1;
     for (var v of document.getElementsByName("server")) {
       if (v.getAttribute('data-tag') === 'checked' && (parseInt(i) !== server)) {
+        //console.log('Found!');
         v.removeAttribute('data-tag');
       }
       if (parseInt(i) === server) {
+        //console.log('YESS!')
         v.setAttribute('data-tag', 'checked');
       }
+      //console.log(server);
+      //console.log(i);
+      //console.log(v);
       i = i + 1;
     }
     if (cookieValue2 === "movie") { // is movie!
@@ -891,6 +1101,8 @@ function getepisodes(n) {
   //var seasoncookie = document.cookie.split('; ').find((row) => row.startsWith('season='))?.split('=')[1];
 
   //if (parseInt(seasoncookie) === n) {
+  //console.log(n);
+  //console.log(result);
   document.getElementById("listofepisodes").innerHTML = "";
   for (var i = 0; result.episode_count > i; i++) {
     const newelement = document.createElement("div");
@@ -905,6 +1117,7 @@ function getepisodes(n) {
     var episodecookie = document.cookie.split('; ').find((row) => row.startsWith('episode='))?.split('=')[1];
     updateTvPlayer(n, parseInt(episodecookie));
     //updateTvAdServers(document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1], n, episodecookie);
+    //console.log('Howdy dudoidoo');
   } else {
     updateTvPlayer(n, 1);
   }
@@ -913,6 +1126,22 @@ function getepisodes(n) {
   }*/
 }
 
+function getTvExternalIds(id) {
+
+  fetch(`https://api.themoviedb.org/3/tv/${id}/external_ids`, {
+    method: 'GET',
+    headers: {
+      'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+      'content-type': 'application/json;charset=utf-8'
+    }
+  }).then((response) => response.json())
+    .then((data) => {
+      return data.imdb_id;
+      //console.log(data);
+    }).catch(e => {
+      //console.log(e);
+    });
+}
 
 function updateTvPlayer(season, episode) {
   const d = new Date();
@@ -926,32 +1155,48 @@ function updateTvPlayer(season, episode) {
   var i = 1
   for (var v of document.getElementsByName("episode")) {
     if (v.getAttribute('data-tag') === 'checked') {
+      console.log('Found!');
       v.removeAttribute('data-tag');
     }
     if (i === parseInt(episode)) {
+      console.log('YESS!')
       v.setAttribute('data-tag', 'checked');
+      console.log(i);
+      console.log(v);
     }
+    console.log(i);
+    console.log(v);
     i = i + 1;
   }
   i = 1;
   for (var v of document.getElementsByName("season")) {
     if (v.getAttribute('data-tag') === 'checked') {
+      //console.log('Found!');
       v.removeAttribute('data-tag');
     }
     if (parseInt(i) === parseInt(season)) {
+      //console.log('YESS!')
       v.setAttribute('data-tag', 'checked');
     }
+    //console.log(season);
+    //console.log(i);
+    //console.log(v);
     i = i + 1;
   }
   var server = parseInt(document.cookie.split('; ').find((row) => row.startsWith('server='))?.split('=')[1]);
   i = 1;
   for (var v of document.getElementsByName("server")) {
     if (v.getAttribute('data-tag') === 'checked') {
+      //console.log('Found!');
       v.removeAttribute('data-tag');
     }
     if (parseInt(i) === server) {
+      //console.log('YESS!')
       v.setAttribute('data-tag', 'checked');
     }
+    //console.log(server);
+    //console.log(i);
+    //console.log(v);
     i = i + 1;
   }
 
@@ -959,37 +1204,85 @@ function updateTvPlayer(season, episode) {
   updateHistory(id, "tv", season, episode);
   //updateTvAdServers(id, season, episode);
   //updateHistory(id, season, episode);
-  var tvPlayer = document.getElementById("watchTvPlayer");
-  tvPlayer.removeAttribute('sandbox');
   if (server === 1) {
-    tvPlayer.setAttribute('src', `https://vidsrc.sh/embed/tv/${id}/${season}/${episode}`);
+    fetch(`https://api.themoviedb.org/3/tv/${id}/external_ids`, {
+      method: 'GET',
+      headers: {
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+        'content-type': 'application/json;charset=utf-8'
+      }
+    }).then((response) => response.json())
+      .then((data) => {
+        //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+        document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+        document.getElementById("watchTvPlayer").setAttribute('src', `https://dbgo.fun/tv-imdb.php?id=${data.imdb_id}&s=${season}`);
+        //console.log(data);
+      }).catch(e => {
+        //console.log(e);
+      });
   }
   if (server === 2) {
-    tvPlayer.setAttribute('src', `https://embedwave.cc/embed/tv/${id}/${season}/${episode}`);
+    document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+    document.getElementById("watchTvPlayer").setAttribute('src', `https://databasegdriveplayer.xyz/player.php?type=series&tmdb=${id}&season=${season}&episode=${episode}`);
   }
   if (server === 3) {
-    tvPlayer.setAttribute('src', `https://vidcore.org/embed/tv/${id}/${season}/${episode}`);
+    //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+    document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+    document.getElementById("watchTvPlayer").setAttribute('src', `https://vsembed.ru/embed/${id}/${season}-${episode}/`);
   }
+
   if (server === 4) {
-    tvPlayer.setAttribute('src', `https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`);
-  }
+    document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+    //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-same-origin allow-scripts allow-top-navigation");
+    document.getElementById("watchTvPlayer").setAttribute('src', `https://www.2embed.org/embed/tmdb/tv?id=${id}&s=${season}&e=${episode}`);
+  }//https://www.2embed.to/embed/tmdb/tv?id=76479&s=1&e=1
+
   if (server === 5) {
-    tvPlayer.setAttribute('src', `https://www.viduki.net/1/tv/${id}/${season}/${episode}`);
+    try {
+      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      if (season < 10) { season = "0" + season; }
+      if (episode < 10) { episode = "0" + episode; }
+      document.getElementById("watchTvPlayer").setAttribute('src', `https://gomo.to/show/${namee.replaceAll(" ", "-")}/${season}-${episode}`);
+    } catch (e) { return; }
   }
+
   if (server === 6) {
-    tvPlayer.setAttribute('src', `https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`);
+    try {
+      //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      //document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-same-origin allow-scripts allow-top-navigation");
+      document.getElementById("watchTvPlayer").setAttribute('src', `https://superembed.streampal.repl.co/?video_id=${id}&tmdb=1&s=${season}&e=${episode}`);
+      document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation");
+      //document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      /*var Loc = (server - 6);
+      if (adServersList[Loc].server === "doodstream" || adServersList[Loc].server === "streamsb" || adServersList[Loc].server === "highload" || adServersList[Loc].server === "fembed" || adServersList[Loc].server === "vidcloud" || adServersList[Loc].server === "mixdrop") {
+        //console.log("Its sandbox detection so removing sandbox please have ad blocker or brave browser recommended!");
+        document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+        else { document.getElementById("watchTvPlayer").setAttribute('sandbox', "allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"); }*/
+      //document.getElementById("watchTvPlayer").setAttribute('src', adServersList[Loc].url);
+    } catch (e) { return; }
+  }
+
+  if (server === 7) {
+    if (requestDblockbusterStream(id, 'tv', season, episode)) {
+      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      document.getElementById("watchTvPlayer").setAttribute('src', 'about:blank');
+    } else {
+      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      document.getElementById("watchTvPlayer").setAttribute('src', 'about:blank');
+    }
   }
 }
 
 
 function test() {
   Autohide = !Autohide;
+  //console.log("Logo Clicked!");
+  //console.log("Autohide Value: ", Autohide);
   if (Autohide == true) {
-    document.getElementById("tababoutlabel")
     document.getElementById("tababoutlabel").setAttribute("style", "display: none");
     document.getElementById("tabhomelabel").setAttribute("style", "display: none");
     document.getElementById("tabchannelslabel").setAttribute("style", "display: none");
-    //document.getElementById("tabcountrylabel").setAttribute("style", "display: none");
+    if (document.getElementById("tabdblockbusterlabel")) document.getElementById("tabdblockbusterlabel").setAttribute("style", "display: none");
     document.getElementById("tabmovieslabel").setAttribute("style", "display: none");
     document.getElementById("tabtvlabel").setAttribute("style", "display: none");
     document.getElementById("tabsearchlabel").setAttribute("style", "display: none");
@@ -998,7 +1291,7 @@ function test() {
     document.getElementById("tababoutlabel").removeAttribute("style");
     document.getElementById("tabhomelabel").removeAttribute("style");
     document.getElementById("tabchannelslabel").removeAttribute("style");
-    //document.getElementById("tabcountrylabel").removeAttribute("style");
+    if (document.getElementById("tabdblockbusterlabel")) document.getElementById("tabdblockbusterlabel").removeAttribute("style");
     document.getElementById("tabmovieslabel").removeAttribute("style");
     document.getElementById("tabtvlabel").removeAttribute("style");
     document.getElementById("tabsearchlabel").removeAttribute("style");
@@ -1007,9 +1300,11 @@ function test() {
 }
 
 function cardclicked(id, name, type) {
+  //console.log('cardClicked');
   const d = new Date();
   d.setTime(d.getTime() + (7 * 24 * 60 * 60 * 1000));
   var kia = "expires=" + d.toUTCString();
+  //console.log("Id:", id, "Name:", name, "Type:", type, "Was Clicked");
   const cookieValue = document.cookie.split('; ').find((row) => row.startsWith('watchId='))?.split('=')[1];
   if (parseInt(cookieValue) === id) {
     document.getElementById("tababout").checked = false;
@@ -1020,6 +1315,7 @@ function cardclicked(id, name, type) {
     document.getElementById("tabsearch").checked = false;
     document.getElementById("tabwatch").checked = true;
   } else {
+    //console.log('Else');
     updatewatchIdAndEtc(id, type, name);
 
     //Here Right above we will add in the updateRecommendedAndSimilar
@@ -1027,23 +1323,30 @@ function cardclicked(id, name, type) {
     //updatewatchType(type);
     bookmarkInit();
     if (type === "tv") {
+      //console.log('Is a TV SHOW!');
       //Package the History Check right Here be the optimal spot!
       if (localStorage.getItem('watch-history')) {
         var historyJson = JSON.parse(localStorage.getItem('watch-history'));
+        //console.log('true');
         console.log(historyJson);
         if (historyJson.tv.find(tvobj => parseInt(tvobj.id) === id)) {
+          //console.log('found!');
           var history = historyJson.tv.find(tvobj => parseInt(tvobj.id) === id);
+          //console.log(history.season);
+          //console.log(history.episode);
           document.cookie = "season=" + history.season + "; SameSite=strict; Secure; " + kia;
           document.cookie = "episode=" + history.episode + "; SameSite=strict; Secure; " + kia;
           updateTvContainer();
           updateRecommendedAndSimilar();
         } else { //Not Find so setting the season and episode to 1
+          //console.log('First Else!');
           document.cookie = "season=" + 1 + "; SameSite=strict; Secure; " + kia;
           document.cookie = "episode=" + 1 + "; SameSite=strict; Secure; " + kia;
           updateTvContainer();
           updateRecommendedAndSimilar();
         }
       } else { //Not Find so setting the season and episode to 1
+        //console.log('Not In the Watch History But is a tv show Card!');
         document.cookie = "season=" + 1 + "; SameSite=strict; Secure; " + kia;
         document.cookie = "episode=" + 1 + "; SameSite=strict; Secure; " + kia;
         updateTvContainer();
@@ -1072,29 +1375,33 @@ async function updateRecommendedAndSimilar() {
         fetch(`https://api.themoviedb.org/3/tv/${Id}/recommendations?language=en-US&page=1`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             total_pages = parseInt(data.total_pages);
             document.getElementById("listofrecommended").innerHTML = "";
             initializeaddbypage("recommended", total_pages);
           }).catch(e => {
+            //console.log(e);
           });
 
         fetch(`https://api.themoviedb.org/3/tv/${Id}/similar?language=en-US&page=1`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             total_pages = parseInt(data.total_pages);
             document.getElementById("listofsuggested").innerHTML = "";
             initializeaddbypage("suggested", total_pages);
           }).catch(e => {
+            //console.log(e);
           });
         break;
 
@@ -1102,28 +1409,32 @@ async function updateRecommendedAndSimilar() {
         fetch(`https://api.themoviedb.org/3/movie/${Id}/recommendations?language=en-US&page=1`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             total_pages = parseInt(data.total_pages);
             document.getElementById("listofrecommended").innerHTML = "";
             initializeaddbypage("recommended", total_pages);
           }).catch(e => {
+            //console.log(e);
           });
         fetch(`https://api.themoviedb.org/3/movie/${Id}/similar?language=en-US&page=1`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             total_pages = parseInt(data.total_pages);
             document.getElementById("listofsuggested").innerHTML = "";
             initializeaddbypage("suggested", total_pages);
           }).catch(e => {
+            //console.log(e);
           });
         break;
     }
@@ -1137,11 +1448,12 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=${(p + 1)}&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
             if (json.poster_path === null && json.backdrop_path === null) {
             }
@@ -1151,6 +1463,7 @@ async function tvaddbyPage(n, p) {
               if (localStorage.getItem('bookmarks')) {
                 if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
                   bookmarksrc = "assets/bookmarkfilled.png";
+                  //console.log('FOUND BOOOKMARK');
                 }
               }
               newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-1-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
@@ -1170,6 +1483,7 @@ async function tvaddbyPage(n, p) {
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1177,11 +1491,12 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/trending/tv/week?page=${(p + 1)}`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
             if (json.poster_path === null && json.backdrop_path === null) {
             }
@@ -1191,6 +1506,7 @@ async function tvaddbyPage(n, p) {
               if (localStorage.getItem('bookmarks')) {
                 if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
                   bookmarksrc = "assets/bookmarkfilled.png";
+                  //console.log('FOUND BOOOKMARK');
                 }
               }
               newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-2-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
@@ -1210,6 +1526,7 @@ async function tvaddbyPage(n, p) {
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1217,17 +1534,19 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&with_original_language=en`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
             const newelement = document.createElement("li");
             var bookmarksrc = "assets/bookmark.png";
             if (localStorage.getItem('bookmarks')) {
               if (JSON.parse(localStorage.getItem('bookmarks')).tv.find(tree => parseInt(tree) === parseInt(json.id))) {
                 bookmarksrc = "assets/bookmarkfilled.png";
+                //console.log('FOUND BOOOKMARK');
               }
             }
             newelement.innerHTML = `<figure class="card__thumbnail"><img id="bookmarkButton-3-${json.id}" onmouseenter="bookmarkCardHovered(this)" onmouseleave="bookmarkCardHovered(this)" data="bookmarkButton" data-id=${json.id} data-type="tv" onclick="event.stopPropagation();bookmarkCard(this)" src="${bookmarksrc}"></figure> \
@@ -1246,6 +1565,7 @@ async function tvaddbyPage(n, p) {
             document.getElementById("populartvlist").appendChild(newelement);
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1253,11 +1573,12 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
 
             if (json.poster_path === null && json.backdrop_path === null) {
@@ -1289,6 +1610,7 @@ async function tvaddbyPage(n, p) {
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1296,12 +1618,15 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=${(p + 1)}&with_original_language=en`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
+            //console.log(json.id);
+            //console.log(json.poster_path);
             const newelement = document.createElement("li");
             var bookmarksrc = "assets/bookmark.png";
             if (localStorage.getItem('bookmarks')) {
@@ -1326,6 +1651,7 @@ async function tvaddbyPage(n, p) {
             document.getElementById("popularmovielist").appendChild(newelement);
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1333,12 +1659,16 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=${(p + 1)}&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
+            //console.log(json.id);
+            //console.log(json.poster_path);
+            //console.log(json.backdrop_path);
             if (json.poster_path === null && json.backdrop_path === null) {
 
             }
@@ -1370,9 +1700,11 @@ async function tvaddbyPage(n, p) {
               document.getElementById("newestmovielist").appendChild(newelement);
 
               //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
+              //console.log(JSON.stringify(json));
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
 
@@ -1385,11 +1717,12 @@ async function tvaddbyPage(n, p) {
             fetch(`https://api.themoviedb.org/3/tv/${Id}/recommendations?language=en-US&page=${(p + 1)}`, {
               method: 'GET',
               headers: {
-                'authorization': TMDB_TOKEN,
+                'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
                 'content-type': 'application/json;charset=utf-8'
               }
             }).then((response) => response.json())
               .then((data) => {
+                //console.log(data);
                 for (var json of data.results) {
                   if (json.poster_path === null && json.backdrop_path === null) {
                   }
@@ -1422,6 +1755,7 @@ async function tvaddbyPage(n, p) {
                   }
                 }
               }).catch(e => {
+                //console.log(e);
               });
             break;
 
@@ -1429,11 +1763,12 @@ async function tvaddbyPage(n, p) {
             fetch(`https://api.themoviedb.org/3/movie/${Id}/recommendations?language=en-US&page=${(p + 1)}`, {
               method: 'GET',
               headers: {
-                'authorization': TMDB_TOKEN,
+                'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
                 'content-type': 'application/json;charset=utf-8'
               }
             }).then((response) => response.json())
               .then((data) => {
+                //console.log(data);
                 for (var json of data.results) {
                   if (json.poster_path === null && json.backdrop_path === null) {
                   }
@@ -1465,6 +1800,7 @@ async function tvaddbyPage(n, p) {
                   }
                 }
               }).catch(e => {
+                //console.log(e);
               });
             break;
         }
@@ -1480,11 +1816,12 @@ async function tvaddbyPage(n, p) {
             fetch(`https://api.themoviedb.org/3/tv/${Id}/similar?language=en-US&page=${(p + 1)}`, {
               method: 'GET',
               headers: {
-                'authorization': TMDB_TOKEN,
+                'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
                 'content-type': 'application/json;charset=utf-8'
               }
             }).then((response) => response.json())
               .then((data) => {
+                //console.log(data);
                 for (var json of data.results) {
                   if (json.poster_path === null && json.backdrop_path === null) {
                   }
@@ -1516,6 +1853,7 @@ async function tvaddbyPage(n, p) {
                   }
                 }
               }).catch(e => {
+                //console.log(e);
               });
             break;
 
@@ -1523,11 +1861,12 @@ async function tvaddbyPage(n, p) {
             fetch(`https://api.themoviedb.org/3/movie/${Id}/similar?language=en-US&page=${(p + 1)}`, {
               method: 'GET',
               headers: {
-                'authorization': TMDB_TOKEN,
+                'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
                 'content-type': 'application/json;charset=utf-8'
               }
             }).then((response) => response.json())
               .then((data) => {
+                //console.log(data);
                 for (var json of data.results) {
                   if (json.poster_path === null && json.backdrop_path === null) {
                   }
@@ -1559,6 +1898,7 @@ async function tvaddbyPage(n, p) {
                   }
                 }
               }).catch(e => {
+                //console.log(e);
               });
             break;
         }
@@ -1569,11 +1909,12 @@ async function tvaddbyPage(n, p) {
       fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=${(p + 1)}&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
         .then((data) => {
+          //console.log(data);
           for (var json of data.results) {
             if (json.poster_path === null && json.backdrop_path === null) {
             }
@@ -1603,6 +1944,7 @@ async function tvaddbyPage(n, p) {
             }
           }
         }).catch(e => {
+          //console.log(e);
         });
       break;
   }
@@ -1611,12 +1953,14 @@ async function tvaddbyPage(n, p) {
 async function initializeaddbypage(n, t_p) {
   for (var p = 0; t_p > p; p++) {
     if (p < 50) {
+      //console.log(p);
       tvaddbyPage(n, p);
       await timer(100);
     }
     if (p >= 51) {
       break;
     }
+    //console.log(p);
   }
   return;
 }
@@ -1624,12 +1968,14 @@ async function initializeaddbypage(n, t_p) {
 async function initializeaddbypagestoner(n, t_p) {
   for (var p = 0; t_p > p; p++) {
     if (p < 100) {
+      //console.log(p);
       tvaddbyPage(n, p);
       await timer(100);
     }
     if (p >= 101) {
       break;
     }
+    //console.log(p);
   }
   return;
 }
@@ -1644,7 +1990,7 @@ async function tvshowAll(n, cb) {
       fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1654,8 +2000,10 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(1, total_pages);
           }
+          //console.log(data);
 
         }).catch(e => {
+          //console.log(e);
         });
       break;
     case 2:
@@ -1663,7 +2011,7 @@ async function tvshowAll(n, cb) {
       fetch(`https://api.themoviedb.org/3/trending/tv/week?page=1`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1672,7 +2020,9 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(2, total_pages);
           }
+          //console.log(data);
         }).catch(e => {
+          //console.log(e);
         });
       break;
     case 3:
@@ -1680,7 +2030,7 @@ async function tvshowAll(n, cb) {
       fetch(`https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1689,7 +2039,10 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(3, total_pages);
           }
+          //console.log(total_pages);
+          //console.log(data);
         }).catch(e => {
+          //console.log(e);
         });
       break;
     case 20:
@@ -1697,7 +2050,7 @@ async function tvshowAll(n, cb) {
       fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1706,14 +2059,16 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(20, total_pages);
           }
+          //console.log(data);
         }).catch(e => {
+          //console.log(e);
         });
       break;
     case 21:
       fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1722,8 +2077,10 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(21, total_pages);
           }
+          //console.log(data);
 
         }).catch(e => {
+          //console.log(e);
         });
       break;
     case 22:
@@ -1731,7 +2088,7 @@ async function tvshowAll(n, cb) {
       fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
         method: 'GET',
         headers: {
-          'authorization': TMDB_TOKEN,
+          'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
           'content-type': 'application/json;charset=utf-8'
         }
       }).then((response) => response.json())
@@ -1740,22 +2097,26 @@ async function tvshowAll(n, cb) {
           if (cb.checked) {
             initializeaddbypage(22, total_pages);
           }
+          //console.log(data);
         }).catch(e => {
+          ////console.log(e);
         });
       break;
   }
   //Here we clear a list if its not checked!
+  //  console.log(cb.checked);
   if (!cb.checked) {
     switch (n) {
       case 1:
         fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US', {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
               if (json.poster_path === null && json.backdrop_path === null) {
               }
@@ -1785,17 +2146,19 @@ async function tvshowAll(n, cb) {
               }
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
       case 2:
         fetch('https://api.themoviedb.org/3/trending/tv/week', {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
               if (json.poster_path === null && json.backdrop_path === null) {
               }
@@ -1825,17 +2188,19 @@ async function tvshowAll(n, cb) {
               }
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
       case 3:
         fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en', {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
               const newelement = document.createElement("li");
               var bookmarksrc = "assets/bookmark.png";
@@ -1861,6 +2226,7 @@ async function tvshowAll(n, cb) {
               document.getElementById("populartvlist").appendChild(newelement);
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
 
@@ -1869,11 +2235,12 @@ async function tvshowAll(n, cb) {
         fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
 
               if (json.poster_path === null && json.backdrop_path === null) {
@@ -1905,6 +2272,7 @@ async function tvshowAll(n, cb) {
               }
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
       case 21:
@@ -1912,12 +2280,15 @@ async function tvshowAll(n, cb) {
         fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
+              //console.log(json.id);
+              //console.log(json.poster_path);
               const newelement = document.createElement("li");
               var bookmarksrc = "assets/bookmark.png";
               if (localStorage.getItem('bookmarks')) {
@@ -1942,6 +2313,7 @@ async function tvshowAll(n, cb) {
               document.getElementById("popularmovielist").appendChild(newelement);
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
       case 22:
@@ -1949,12 +2321,16 @@ async function tvshowAll(n, cb) {
         fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${TodaysDate.toISOString().split("T")[0]}`, {
           method: 'GET',
           headers: {
-            'authorization': TMDB_TOKEN,
+            'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
             'content-type': 'application/json;charset=utf-8'
           }
         }).then((response) => response.json())
           .then((data) => {
+            //console.log(data);
             for (var json of data.results) {
+              //console.log(json.id);
+              //console.log(json.poster_path);
+              //console.log(json.backdrop_path);
               if (json.poster_path === null && json.backdrop_path === null) { }
               if (json.poster_path !== null) {
                 const newelement = document.createElement("li");
@@ -1984,9 +2360,11 @@ async function tvshowAll(n, cb) {
                 document.getElementById("newestmovielist").appendChild(newelement);
 
                 //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
+                //console.log(JSON.stringify(json));
               }
             }
           }).catch(e => {
+            ////console.log(e);
           });
         break;
     }
@@ -2078,11 +2456,12 @@ function movieinitexample() {
     fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en&vote_count.gte=10000&vote_average.gte=7&watch_region=US&region=US', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
 
           if (json.poster_path === null && json.backdrop_path === null) {
@@ -2114,18 +2493,22 @@ function movieinitexample() {
           }
         }
       }).catch(e => {
+        ////console.log(e);
       });
 
     fetch(`https://api.themoviedb.org/3/discover/movie?language=en-US&region=US%7CUK&sort_by=release_date.desc&page=1&primary_release_year=${currentYear}%7C2022&watch_region=US%7CUK&with_original_language=en&with_release_type=3&primary_release_date.lte=${currentYear}-02-14`, {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
         console.log(data);
         for (var json of data.results) {
+          //console.log(json.id);
+          //console.log(json.poster_path);
+          //console.log(json.backdrop_path);
           if (json.poster_path === null && json.backdrop_path === null) {
 
           }
@@ -2157,20 +2540,25 @@ function movieinitexample() {
             document.getElementById("newestmovielist").appendChild(newelement);
 
             //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
+            //console.log(JSON.stringify(json));
           }
         }
       }).catch(e => {
+        ////console.log(e);
       });
 
     fetch('https://api.themoviedb.org/3/movie/popular?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
+          //console.log(json.id);
+          //console.log(json.poster_path);
           const newelement = document.createElement("li");
           var bookmarksrc = "assets/bookmark.png";
           if (localStorage.getItem('bookmarks')) {
@@ -2195,6 +2583,7 @@ function movieinitexample() {
           document.getElementById("popularmovielist").appendChild(newelement);
         }
       }).catch(e => {
+        ////console.log(e);
       });
   } catch (e) {
     console.log(e);
@@ -2207,11 +2596,12 @@ function tvshowinitexample() {
     fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.asc&page=1&with_original_language=en&vote_count.gte=1000&vote_average.gte=8&watch_region=US&region=US', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
 
           if (json.poster_path === null && json.backdrop_path === null) {
@@ -2243,17 +2633,22 @@ function tvshowinitexample() {
           }
         }
       }).catch(e => {
+        ////console.log(e);
       });
 
     fetch('https://api.themoviedb.org/3/trending/tv/week', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
+          //console.log(json.id);
+          //console.log(json.poster_path);
+          //console.log(json.backdrop_path);
           if (json.poster_path === null && json.backdrop_path === null) {
 
           }
@@ -2261,6 +2656,8 @@ function tvshowinitexample() {
             const newelement = document.createElement("li");
             /*if (BookmarksJson){
             for (var js of BookmarksJson){
+             // console.log(js.id);
+             // console.log(json.id);
              if (parseInt(js.id) === parseInt(json.id)){
                console.log("Bookmark found!");
                bookmarksrc = "assets/bookmarkfilled.png";
@@ -2293,19 +2690,24 @@ function tvshowinitexample() {
             document.getElementById("newesttvlist").appendChild(newelement);
 
             //document.getElementById(`${json.id}`).addEventListener("click", cardclicked(`${json.id}`));
+            //console.log(JSON.stringify(json));
           }
         }
       }).catch(e => {
+        ////console.log(e);
       });
     fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&with_original_language=en', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
+          //console.log(json.id);
+          //console.log(json.poster_path);
           const newelement = document.createElement("li");
           var bookmarksrc = "assets/bookmark.png";
           if (localStorage.getItem('bookmarks')) {
@@ -2330,6 +2732,7 @@ function tvshowinitexample() {
           document.getElementById("populartvlist").appendChild(newelement);
         }
       }).catch(e => {
+        ////console.log(e);
       });
   } catch (e) {
     console.log(e);
@@ -2341,7 +2744,7 @@ function movieinitstonerexample() {
     fetch('https://api.themoviedb.org/3/discover/movie?language=en-US&sort_by=popularity.desc&page=1&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
@@ -2349,17 +2752,20 @@ function movieinitstonerexample() {
         total_pages = parseInt(data.total_pages);
         initializeaddbypagestoner(420, total_pages);
       }).catch(e => {
+        ////console.log(e);
       });
+    //console.log(jsons);
     fetch('https://api.themoviedb.org/3/genre/movie/list', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
         console.log('Movie Genres:', data);
       }).catch(e => {
+        ////console.log(e);
       });
   } catch (e) {
     console.log(e);
@@ -2371,11 +2777,12 @@ function tvshowinitstonerexample() {
     fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=1&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
           if (json.poster_path === null && json.backdrop_path === null) {
           }
@@ -2405,18 +2812,23 @@ function tvshowinitstonerexample() {
           }
         }
       }).catch(e => {
+        ////console.log(e);
       });
 
 
     fetch('https://api.themoviedb.org/3/discover/tv?language=en-US&sort_by=popularity.desc&page=2&include_null_first_air_dates=false&with_keywords=302399%7C54169%7C10776%7C171235%7C241040%7C8224%7C258212%7C195631%7C243617%7C171401%7C195632%7C245911', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
         for (var json of data.results) {
+          //console.log(json.id);
+          //console.log(json.poster_path);
+          //console.log(json.backdrop_path);
           if (json.poster_path === null && json.backdrop_path === null) {
 
           }
@@ -2446,20 +2858,234 @@ function tvshowinitstonerexample() {
           }
         }
       }).catch(e => {
+        ////console.log(e);
         return;
       });
     fetch('https://api.themoviedb.org/3/genre/tv/list', {
       method: 'GET',
       headers: {
-        'authorization': TMDB_TOKEN,
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
         'content-type': 'application/json;charset=utf-8'
       }
     }).then((response) => response.json())
       .then((data) => {
+        //console.log(data);
       }).catch(e => {
+        ////console.log(e);
       });
+
+    /*  fetch('https://private-anon-a708459cf9-superembed.apiary-proxy.com/?type=tmdb&id=85723&season=1&episode=1&max_results=5').then((response) => response.json())
+        .then((data) => {
+          console.log(data);
+          .catch(e => {
+          //console.log(e);
+          ;
+        fetch('https://api.themoviedb.org/3/tv/37854', {
+      method: 'GET',
+      headers: {
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+        'content-type': 'application/json;charset=utf-8'
+        
+      .then((response) => response.json())
+      .then((data) => {
+        console.log(data);
+        .catch(e => {
+        //console.log(e);
+        ;*/
   } catch (e) {
     console.log(e);
+  }
+}
+
+function dblockbusterConnect() {
+  if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) return;
+  try {
+    dblockbusterState.ws = new WebSocket(DBLOCKBUSTER_CONFIG.gatewayUrl);
+    dblockbusterState.ws.onopen = function() {
+      dblockbusterState.connected = true;
+      updateDblockbusterStatus();
+      dblockbusterState.ws.send(JSON.stringify({
+        type: 'register',
+        clientType: 'requester',
+        timestamp: Date.now()
+      }));
+      dblockbusterState.heartbeatTimer = setInterval(function() {
+        if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
+          dblockbusterState.ws.send(JSON.stringify({ type: 'heartbeat' }));
+        }
+      }, DBLOCKBUSTER_CONFIG.heartbeatInterval);
+    };
+    dblockbusterState.ws.onmessage = function(event) {
+      try {
+        var msg = JSON.parse(event.data);
+        handleDblockbusterMessage(msg);
+      } catch (e) { }
+    };
+    dblockbusterState.ws.onclose = function() {
+      dblockbusterState.connected = false;
+      updateDblockbusterStatus();
+      clearInterval(dblockbusterState.heartbeatTimer);
+      dblockbusterState.reconnectTimer = setTimeout(dblockbusterConnect, DBLOCKBUSTER_CONFIG.reconnectInterval);
+    };
+    dblockbusterState.ws.onerror = function() {
+      dblockbusterState.connected = false;
+      updateDblockbusterStatus();
+    };
+  } catch (e) {
+    dblockbusterState.connected = false;
+    updateDblockbusterStatus();
+  }
+}
+
+function dblockbusterDisconnect() {
+  clearInterval(dblockbusterState.heartbeatTimer);
+  clearTimeout(dblockbusterState.reconnectTimer);
+  if (dblockbusterState.ws) {
+    dblockbusterState.ws.close();
+    dblockbusterState.ws = null;
+  }
+  dblockbusterState.connected = false;
+  dblockbusterState.providers = [];
+  dblockbusterState.availableContent = { movies: [], tv: [] };
+  updateDblockbusterStatus();
+}
+
+function handleDblockbusterMessage(msg) {
+  switch (msg.type) {
+    case 'providerList':
+      dblockbusterState.providers = msg.providers || [];
+      updateDblockbusterProviderCount();
+      break;
+    case 'contentUpdate':
+      if (msg.contentType === 'movie') {
+        dblockbusterState.availableContent.movies = msg.content || [];
+      } else if (msg.contentType === 'tv') {
+        dblockbusterState.availableContent.tv = msg.content || [];
+      }
+      updateDblockbusterContent();
+      break;
+    case 'streamReady':
+      if (msg.streamUrl) {
+        var player = document.getElementById("watchMoviePlayer") || document.getElementById("watchTvPlayer");
+        if (player) {
+          player.removeAttribute('sandbox');
+          player.setAttribute('src', msg.streamUrl);
+        }
+      }
+      break;
+    case 'registered':
+      fetchDblockbusterNetworkStatus();
+      break;
+  }
+}
+
+function fetchDblockbusterNetworkStatus() {
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/status')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.connectedNodes) {
+        dblockbusterState.providers = new Array(data.connectedNodes);
+      }
+      updateDblockbusterProviderCount();
+      updateDblockbusterStatus();
+    })
+    .catch(function() { });
+
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/content/search?q=')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.results) {
+        dblockbusterState.availableContent = data.results;
+        updateDblockbusterContent();
+      }
+    })
+    .catch(function() { });
+}
+
+function requestDblockbusterStream(tmdbId, type, season, episode) {
+  if (!dblockbusterState.connected || !dblockbusterState.ws) {
+    return false;
+  }
+  var request = {
+    type: 'streamRequest',
+    tmdbId: tmdbId,
+    contentType: type,
+    timestamp: Date.now()
+  };
+  if (type === 'tv' && season && episode) {
+    request.season = parseInt(season);
+    request.episode = parseInt(episode);
+  }
+  dblockbusterState.ws.send(JSON.stringify(request));
+  return true;
+}
+
+function updateDblockbusterStatus() {
+  var statusEl = document.getElementById('dblockbuster-status');
+  var connectBtn = document.getElementById('dblockbuster-connect-btn');
+  if (statusEl) {
+    statusEl.innerHTML = dblockbusterState.connected
+      ? '<span style="color: #00ff88;">&#9679; Connected to DBlockbuster Network</span>'
+      : '<span style="color: #ff4444;">&#9679; Disconnected</span>';
+  }
+  if (connectBtn) {
+    connectBtn.textContent = dblockbusterState.connected ? 'Disconnect' : 'Connect to Network';
+    connectBtn.onclick = dblockbusterState.connected ? dblockbusterDisconnect : dblockbusterConnect;
+  }
+}
+
+function updateDblockbusterProviderCount() {
+  var countEl = document.getElementById('dblockbuster-provider-count');
+  if (countEl) {
+    var count = Array.isArray(dblockbusterState.providers) ? dblockbusterState.providers.length : 0;
+    countEl.textContent = count + ' provider' + (count !== 1 ? 's' : '') + ' online';
+  }
+}
+
+function updateDblockbusterContent() {
+  var contentEl = document.getElementById('dblockbuster-content-list');
+  if (!contentEl) return;
+  var movies = dblockbusterState.availableContent.movies || [];
+  var tv = dblockbusterState.availableContent.tv || [];
+  if (movies.length === 0 && tv.length === 0) {
+    contentEl.innerHTML = '<p style="color: #aaa; text-align: center;">No content available on the network yet. Become a provider to share content!</p>';
+    return;
+  }
+  var html = '';
+  if (movies.length > 0) {
+    html += '<h3 style="color: #a56ee7;">Available Movies (' + movies.length + ')</h3>';
+    html += '<ul class="card-container" style="list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;">';
+    movies.slice(0, 20).forEach(function(movie) {
+      html += '<li class="card" style="cursor:pointer;min-width:150px;" onclick="searchDblockbusterContent(\'' + (movie.title || '').replace(/'/g, "\\'") + '\',\'movie\')">';
+      html += '<h3 class="card-title">' + (movie.title || 'Unknown') + '</h3></li>';
+    });
+    html += '</ul>';
+  }
+  if (tv.length > 0) {
+    html += '<h3 style="color: #a56ee7;">Available TV Shows (' + tv.length + ')</h3>';
+    html += '<ul class="card-container" style="list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;">';
+    tv.slice(0, 20).forEach(function(show) {
+      html += '<li class="card" style="cursor:pointer;min-width:150px;" onclick="searchDblockbusterContent(\'' + (show.name || '').replace(/'/g, "\\'") + '\',\'tv\')">';
+      html += '<h3 class="card-title">' + (show.name || 'Unknown') + '</h3></li>';
+    });
+    html += '</ul>';
+  }
+  contentEl.innerHTML = html;
+}
+
+function searchDblockbusterContent(query, type) {
+  document.getElementById("tababout").checked = false;
+  document.getElementById("tabhome").checked = false;
+  document.getElementById("tabchannels").checked = false;
+  if (document.getElementById("tabdblockbuster")) document.getElementById("tabdblockbuster").checked = false;
+  document.getElementById("tabmovies").checked = false;
+  document.getElementById("tabtvshows").checked = false;
+  document.getElementById("tabsearch").checked = true;
+  document.getElementById("tabwatch").checked = false;
+  var searchInput = document.getElementById("SearchInput");
+  if (searchInput) {
+    searchInput.value = query;
+    search(query);
   }
 }
 
@@ -2475,7 +3101,10 @@ function loadGenreChannels() {
     if (!listEl) return;
     fetch('https://api.themoviedb.org/3/discover/movie?with_genres=' + genreId + '&sort_by=popularity.desc&page=1', {
       method: 'GET',
-      headers: tmdbHeaders()
+      headers: {
+        'authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJjN2E0YWZmMzA5MjIxZDgyOCIsInN1YiI6IjYzZDBhM2M3NjZhZTRkMDA5ZTlkZjY4MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.N5j1M7YnwmMTjIWMdYQbdh5suW2hCDucbqlDgMku_UA',
+        'content-type': 'application/json;charset=utf-8'
+      }
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -2539,4 +3168,3 @@ function submitReport() {
     setTimeout(function() { btn.style.opacity = '1'; }, 2000);
   }
 }
-
