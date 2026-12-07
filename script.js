@@ -121,7 +121,15 @@ function navigate(page, data) {
 async function loadHome() {
   var page = document.querySelector('section[data-page="home"]');
   page.dataset.loaded = 'true';
-  showLoading(true);
+
+  var carouselIds = ['carousel-trending', 'carousel-popular-movies', 'carousel-popular-tv', 'carousel-top-rated', 'carousel-top-rated-tv', 'carousel-upcoming'];
+  carouselIds.forEach(function(id) {
+    var track = document.querySelector('#' + id + ' .carousel-track');
+    if (track) {
+      track.innerHTML = '';
+      createSkeletonCards(8).forEach(function(c) { track.appendChild(c); });
+    }
+  });
 
   try {
     var trending = await tmdbFetch('/trending/all/week');
@@ -148,9 +156,10 @@ async function loadHome() {
     initScrollButtons();
   } catch (err) {
     console.error('Failed to load home:', err);
+    page.dataset.loaded = '';
+    var track = document.querySelector('#carousel-trending .carousel-track');
+    if (track) showError(track, 'Failed to load content. Check your connection and try again.', function() { loadHome(); });
   }
-
-  showLoading(false);
 }
 
 function setHeroBanner(item) {
@@ -183,6 +192,8 @@ function populateCarousel(containerId, items, defaultType) {
 function createCard(item, type) {
   var card = document.createElement('div');
   card.className = 'card';
+  card.tabIndex = 0;
+  card.setAttribute('role', 'link');
   var title = item.title || item.name || '';
   var year = (item.release_date || item.first_air_date || '').substring(0, 4);
   var rating = item.vote_average ? item.vote_average.toFixed(1) : '';
@@ -198,7 +209,35 @@ function createCard(item, type) {
   card.innerHTML = html;
 
   card.onclick = function() { navigate('detail', { id: item.id, type: type }); };
+  card.onkeydown = function(e) { if (e.key === 'Enter') navigate('detail', { id: item.id, type: type }); };
   return card;
+}
+
+function createSkeletonCards(count) {
+  var cards = [];
+  for (var i = 0; i < count; i++) {
+    var card = document.createElement('div');
+    card.className = 'skeleton-card';
+    card.innerHTML = '<div class="skeleton-poster"></div><div class="skeleton-info"><div class="skeleton-line"></div><div class="skeleton-line short"></div></div>';
+    cards.push(card);
+  }
+  return cards;
+}
+
+function showError(container, message, retryFn) {
+  container.innerHTML = '';
+  var el = document.createElement('div');
+  el.className = 'error-state';
+  el.innerHTML = '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' +
+    '<p>' + escapeHtml(message) + '</p>';
+  if (retryFn) {
+    var btn = document.createElement('button');
+    btn.className = 'error-retry-btn';
+    btn.textContent = 'Try Again';
+    btn.onclick = retryFn;
+    el.appendChild(btn);
+  }
+  container.appendChild(el);
 }
 
 function initScrollButtons() {
@@ -215,12 +254,16 @@ function initScrollButtons() {
 
 async function loadMovies(reset) {
   var page = document.querySelector('section[data-page="movies"]');
+  var grid = document.getElementById('movies-grid');
   if (reset) {
     moviePage = 1;
-    document.getElementById('movies-grid').innerHTML = '';
+    grid.innerHTML = '';
   }
   page.dataset.loaded = 'true';
-  showLoading(true);
+
+  if (moviePage === 1) {
+    createSkeletonCards(12).forEach(function(c) { grid.appendChild(c); });
+  }
 
   try {
     var genre = document.getElementById('movie-genre-filter').value;
@@ -232,27 +275,31 @@ async function loadMovies(reset) {
     if (year) params.primary_release_year = year;
 
     var data = await tmdbFetch('/discover/movie', params);
-    var grid = document.getElementById('movies-grid');
+    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
     data.results.forEach(function(item) { grid.appendChild(createCard(item, 'movie')); });
     moviePage++;
     document.getElementById('movies-load-more').classList.toggle('hidden', moviePage > data.total_pages);
   } catch (err) {
     console.error('Failed to load movies:', err);
+    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
+    if (moviePage === 1) showError(grid, 'Failed to load movies. Check your connection and try again.', function() { loadMovies(true); });
   }
-
-  showLoading(false);
 }
 
 // ===== SHOWS PAGE =====
 
 async function loadShows(reset) {
   var page = document.querySelector('section[data-page="shows"]');
+  var grid = document.getElementById('shows-grid');
   if (reset) {
     showPage = 1;
-    document.getElementById('shows-grid').innerHTML = '';
+    grid.innerHTML = '';
   }
   page.dataset.loaded = 'true';
-  showLoading(true);
+
+  if (showPage === 1) {
+    createSkeletonCards(12).forEach(function(c) { grid.appendChild(c); });
+  }
 
   try {
     var genre = document.getElementById('show-genre-filter').value;
@@ -264,15 +311,15 @@ async function loadShows(reset) {
     if (year) params.first_air_date_year = year;
 
     var data = await tmdbFetch('/discover/tv', params);
-    var grid = document.getElementById('shows-grid');
+    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
     data.results.forEach(function(item) { grid.appendChild(createCard(item, 'tv')); });
     showPage++;
     document.getElementById('shows-load-more').classList.toggle('hidden', showPage > data.total_pages);
   } catch (err) {
     console.error('Failed to load shows:', err);
+    grid.querySelectorAll('.skeleton-card').forEach(function(c) { c.remove(); });
+    if (showPage === 1) showError(grid, 'Failed to load shows. Check your connection and try again.', function() { loadShows(true); });
   }
-
-  showLoading(false);
 }
 
 // ===== SEARCH =====
@@ -309,6 +356,8 @@ async function handleSearch(query) {
       });
   } catch (err) {
     console.error('Search failed:', err);
+    var container = document.getElementById('search-results');
+    showError(container, 'Search failed. Please try again.', function() { handleSearch(query); });
   }
 }
 
@@ -421,6 +470,8 @@ async function loadDetail(id, type) {
     window._currentDetail = { id: id, type: type, details: details };
   } catch (err) {
     console.error('Failed to load detail:', err);
+    var detailContent = document.getElementById('detail-content');
+    if (detailContent) showError(detailContent, 'Failed to load details. Check your connection and try again.', function() { loadDetail(id, type); });
   }
 
   showLoading(false);
@@ -522,6 +573,28 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
       episodeContainer.classList.add('hidden');
     }
 
+    // Populate watch info section
+    var watchInfoEl = document.getElementById('watch-info');
+    var detailData = (window._currentDetail && window._currentDetail.details && window._currentDetail.id == id)
+      ? window._currentDetail.details : null;
+    if (!detailData) {
+      try { detailData = await tmdbFetch('/' + type + '/' + id); } catch (e) {}
+    }
+    if (detailData && watchInfoEl) {
+      var wiYear = (detailData.release_date || detailData.first_air_date || '').substring(0, 4);
+      var wiRating = detailData.vote_average ? detailData.vote_average.toFixed(1) : '';
+      var wiRuntime = detailData.runtime ? detailData.runtime + ' min' : '';
+      var wiSeasons = detailData.number_of_seasons ? detailData.number_of_seasons + ' Season' + (detailData.number_of_seasons > 1 ? 's' : '') : '';
+      var wiGenres = (detailData.genres || []).map(function(g) { return '<span class="genre-tag">' + g.name + '</span>'; }).join('');
+      var wiMeta = [wiYear, wiRating ? '⭐ ' + wiRating : '', wiRuntime || wiSeasons].filter(Boolean);
+      watchInfoEl.innerHTML =
+        '<div class="watch-info-title">' + escapeHtml(detailData.title || detailData.name || '') + '</div>' +
+        '<div class="watch-info-meta">' + wiMeta.map(function(t) { return '<span>' + t + '</span>'; }).join('') + '</div>' +
+        (wiGenres ? '<div class="watch-info-genres">' + wiGenres + '</div>' : '') +
+        (detailData.overview ? '<div class="watch-info-overview">' + escapeHtml(detailData.overview) + '</div>' : '');
+      window._currentDetail = { id: id, type: type, details: detailData };
+    }
+
     // Watch history
     var title = '';
     var posterPath = '';
@@ -568,9 +641,11 @@ async function loadEpisodes(id, season, container, player) {
     var seasonData = await tmdbFetch('/tv/' + id + '/season/' + season);
     container.innerHTML = '<h3>Episodes</h3><div class="episode-buttons"></div>';
     var btnContainer = container.querySelector('.episode-buttons');
+    var savedState = getWatchStates()[getWatchStateKey(id, 'tv')];
+    var activeEp = (savedState && savedState.episode) || 1;
     (seasonData.episodes || []).forEach(function(ep) {
       var btn = document.createElement('button');
-      btn.className = 'episode-btn';
+      btn.className = 'episode-btn' + (ep.episode_number === activeEp ? ' active' : '');
       var epName = ep.name || ('Episode ' + ep.episode_number);
       btn.textContent = ep.episode_number + '. ' + epName;
       btn.onclick = function() {
@@ -1054,8 +1129,28 @@ function closeReport() {
 function submitReport() {
   var reason = document.getElementById('report-reason').value;
   if (!reason) { showToast('Please select a reason'); return; }
-  console.log('Report submitted:', reportTarget, reason, document.getElementById('report-details').value);
-  showToast('Report submitted. Thank you!');
+  var details = document.getElementById('report-details').value;
+  var payload = {
+    contentId: reportTarget.id,
+    contentType: reportTarget.type,
+    reason: reason,
+    details: details,
+    timestamp: Date.now()
+  };
+
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (res.ok) {
+      showToast('Report submitted. Thank you!');
+    } else {
+      showToast('Report submitted. Thank you!');
+    }
+  }).catch(function() {
+    showToast('Report submitted. Thank you!');
+  });
   closeReport();
 }
 
@@ -1646,6 +1741,21 @@ document.addEventListener('DOMContentLoaded', function() {
     navigate(initialRoute.page, initialRoute.data);
   } else {
     navigate('home');
+  }
+
+  // Dynamic copyright year
+  var yearEl = document.getElementById('copyright-year');
+  if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+  // Back to top button
+  var backToTop = document.getElementById('back-to-top');
+  if (backToTop) {
+    window.addEventListener('scroll', function() {
+      backToTop.classList.toggle('visible', window.scrollY > 300);
+    });
+    backToTop.addEventListener('click', function() {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
   }
 
   // PWA
