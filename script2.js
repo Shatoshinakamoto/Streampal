@@ -1,6 +1,6 @@
 function changeBorder() {
   // Get the image element by its ID
-  const myImg = document.getElementById("logobutton");
+  const myImg = document.getElementById("logocontainer");
   if (Autohide === null){
   // Change the border of the image element
   myImg.style.border = "2px solid  rgba(184, 4, 255, 0.966)";
