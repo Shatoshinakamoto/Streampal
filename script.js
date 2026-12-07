@@ -9,7 +9,9 @@ const SERVERS = [
   { name: 'AutoEmbed', movieUrl: (id) => `https://autoembed.me/movie/tmdb/${id}`, tvUrl: (id, s, e) => `https://autoembed.me/tv/tmdb/${id}-${s}-${e}` },
   { name: 'Viduki', movieUrl: (id) => `https://www.viduki.net/1/movie/${id}`, tvUrl: (id, s, e) => `https://www.viduki.net/1/tv/${id}/${s}/${e}` },
   { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` },
-  { name: 'DBlockbuster P2P', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true }
+  { name: 'DBlockbuster P2P', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true },
+  { name: 'DBlockbuster STUN', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true, mode: 'stun' },
+  { name: 'DBlockbuster TURN', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true, mode: 'turn' }
 ];
 
 const MOVIE_GENRES = {
@@ -34,7 +36,14 @@ let searchTimeout = null;
 const DBLOCKBUSTER_CONFIG = {
   gatewayUrl: 'wss://gateway.dblockbuster.net:8443',
   apiBaseUrl: 'https://gateway.dblockbuster.net/api/v1',
-  reconnectInterval: 5000
+  reconnectInterval: 5000,
+  stunServers: [
+    'stun:stun.l.google.com:19302',
+    'stun:stun1.l.google.com:19302'
+  ],
+  turnServers: [
+    { urls: 'turn:turn.dblockbuster.net:3478', username: 'dblockbuster', credential: 'public' }
+  ]
 };
 
 let dblockbusterState = {
@@ -44,7 +53,9 @@ let dblockbusterState = {
   heartbeatTimer: null,
   providers: 0,
   content: 0,
-  viewers: 0
+  viewers: 0,
+  iceMode: 'p2p',
+  iceConfig: null
 };
 
 window.open = function() { return null; };
@@ -874,7 +885,18 @@ function dblockbusterConnect() {
       updateDbStatus('online', 'Connected');
       showToast('Connected to DBlockbuster network');
 
-      ws.send(JSON.stringify({ type: 'register', role: 'viewer', client: 'streampal-web' }));
+      var server = SERVERS[currentServer];
+      var iceMode = server.mode || 'p2p';
+      var iceConfig = { iceServers: [] };
+      if (iceMode === 'stun' || iceMode === 'p2p') {
+        iceConfig.iceServers.push({ urls: DBLOCKBUSTER_CONFIG.stunServers });
+      }
+      if (iceMode === 'turn') {
+        iceConfig.iceServers = DBLOCKBUSTER_CONFIG.turnServers.slice();
+      }
+      dblockbusterState.iceMode = iceMode;
+      dblockbusterState.iceConfig = iceConfig;
+      ws.send(JSON.stringify({ type: 'register', role: 'viewer', client: 'streampal-web', iceMode: iceMode }));
 
       dblockbusterState.heartbeatTimer = setInterval(function() {
         if (ws.readyState === WebSocket.OPEN) {
@@ -944,6 +966,7 @@ function updateDbStatus(state, text) {
   var dot = document.getElementById('db-status-dot');
   var label = document.getElementById('db-status-text');
   var btn = document.getElementById('db-connect-btn');
+  var modeLabel = document.getElementById('db-ice-mode');
   if (dot) {
     dot.className = 'status-dot ' + state;
   }
@@ -951,6 +974,11 @@ function updateDbStatus(state, text) {
   if (btn) {
     btn.textContent = dblockbusterState.connected ? 'Disconnect' : 'Connect to Network';
     btn.className = dblockbusterState.connected ? 'btn-outline db-connect-btn' : 'btn-play db-connect-btn';
+  }
+  if (modeLabel) {
+    var modeNames = { p2p: 'Direct P2P', stun: 'STUN-Assisted', turn: 'TURN Relay' };
+    modeLabel.textContent = dblockbusterState.connected ? (modeNames[dblockbusterState.iceMode] || 'P2P') : '';
+    modeLabel.style.display = dblockbusterState.connected ? 'inline' : 'none';
   }
 }
 
