@@ -109,7 +109,7 @@ function navigate(page, data) {
   if (page === 'mylist') loadMyList();
   if (page === 'history') loadHistory();
   if (page === 'faq') initFaq();
-  if (page === 'dblockbuster') initDBlockbuster();
+  if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); }
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp);
 
@@ -146,6 +146,7 @@ async function loadHome() {
     populateCarousel('carousel-upcoming', results[4].results, 'movie');
 
     initScrollButtons();
+    loadPersonalizedRecommendations();
   } catch (err) {
     console.error('Failed to load home:', err);
   }
@@ -846,7 +847,9 @@ function handleRemoteIceCandidate(msg) {
 }
 
 function handleStreamData(data) {
-  p2pStream.transferBytes += (data.byteLength || data.length || 0);
+  var chunkSize = data.byteLength || data.length || 0;
+  p2pStream.transferBytes += chunkSize;
+  trackBandwidthUsage(chunkSize);
 
   var video = document.getElementById('p2p-video');
   if (!video) return;
@@ -884,6 +887,7 @@ function startTransferStats() {
   stopTransferStats();
   resetFallbackAttempts();
   startRatingTimer();
+  startWatchPartySync();
   p2pStream.statsTimer = setInterval(function() {
     updateQualityMetrics();
     var rateEl = document.getElementById('p2p-transfer-rate');
@@ -917,6 +921,7 @@ function stopTransferStats() {
     p2pStream.statsTimer = null;
   }
   stopRatingTimer();
+  stopWatchPartySync();
 }
 
 function stopP2PStream() {
@@ -1455,6 +1460,360 @@ function resetFallbackAttempts() {
   clearTimeout(_fallbackTimer);
 }
 
+// ===== PERSONALIZED RECOMMENDATIONS =====
+
+async function loadPersonalizedRecommendations() {
+  var container = document.getElementById('carousel-recommended');
+  if (!container) return;
+  var track = container.querySelector('.carousel-track');
+  if (!track) return;
+
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  if (history.length === 0) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  var recent = history.slice(0, 5);
+  var seen = {};
+  var allRecs = [];
+
+  try {
+    var promises = recent.map(function(item) {
+      return tmdbFetch('/' + item.type + '/' + item.id + '/recommendations').catch(function() { return { results: [] }; });
+    });
+    var results = await Promise.all(promises);
+
+    results.forEach(function(res) {
+      (res.results || []).forEach(function(r) {
+        if (!seen[r.id] && r.poster_path) {
+          seen[r.id] = true;
+          allRecs.push(r);
+        }
+      });
+    });
+
+    history.forEach(function(h) { delete seen[h.id]; });
+    allRecs = allRecs.filter(function(r) {
+      return !history.some(function(h) { return h.id == r.id; });
+    });
+
+    if (allRecs.length === 0) {
+      container.classList.add('hidden');
+      return;
+    }
+
+    container.classList.remove('hidden');
+    var label = container.querySelector('h2');
+    if (label && recent[0]) {
+      label.textContent = 'Because You Watched ' + escapeHtml(recent[0].title);
+    }
+
+    populateCarousel('carousel-recommended', allRecs.slice(0, 20));
+    initScrollButtons();
+  } catch (e) {
+    container.classList.add('hidden');
+  }
+}
+
+// ===== CONTENT AVAILABILITY INDICATOR =====
+
+var _availableContent = {};
+
+function requestAvailableContent() {
+  if (!dblockbusterState.connected || !dblockbusterState.ws) return;
+  dblockbusterState.ws.send(JSON.stringify({ type: 'content-list' }));
+}
+
+function handleContentList(msg) {
+  if (msg.type !== 'content-list-response') return;
+  _availableContent = {};
+  (msg.content || []).forEach(function(item) {
+    _availableContent[item.contentId || (item.type + ':' + item.tmdbId)] = true;
+  });
+  updateAvailabilityBadges();
+}
+
+function isContentAvailableP2P(id, type) {
+  return !!_availableContent[type + ':' + id] || dblockbusterState.content > 0;
+}
+
+function updateAvailabilityBadges() {
+  document.querySelectorAll('.card[data-id]').forEach(function(card) {
+    var existing = card.querySelector('.p2p-badge');
+    if (existing) existing.remove();
+    var id = card.dataset.id;
+    var type = card.dataset.type;
+    if (id && type && isContentAvailableP2P(id, type)) {
+      var badge = document.createElement('span');
+      badge.className = 'p2p-badge';
+      badge.textContent = 'P2P';
+      badge.title = 'Available on DBlockbuster P2P';
+      card.appendChild(badge);
+    }
+  });
+}
+
+// ===== WATCH PARTY SYNC =====
+
+var watchParty = {
+  active: false,
+  roomId: null,
+  isHost: false,
+  peers: 0
+};
+
+function generateRoomId() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+function createWatchParty() {
+  if (!dblockbusterState.connected) {
+    showToast('Connect to DBlockbuster network first');
+    return;
+  }
+  watchParty.roomId = generateRoomId();
+  watchParty.isHost = true;
+  watchParty.active = true;
+  watchParty.peers = 0;
+
+  dblockbusterState.ws.send(JSON.stringify({
+    type: 'watch-party-create',
+    roomId: watchParty.roomId
+  }));
+
+  updateWatchPartyUI();
+  showToast('Watch party created! Code: ' + watchParty.roomId);
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(watchParty.roomId).catch(function() {});
+  }
+}
+
+function joinWatchParty(code) {
+  if (!dblockbusterState.connected) {
+    showToast('Connect to DBlockbuster network first');
+    return;
+  }
+  if (!code || code.length < 4) {
+    showToast('Enter a valid party code');
+    return;
+  }
+  watchParty.roomId = code.toUpperCase();
+  watchParty.isHost = false;
+  watchParty.active = true;
+
+  dblockbusterState.ws.send(JSON.stringify({
+    type: 'watch-party-join',
+    roomId: watchParty.roomId
+  }));
+
+  updateWatchPartyUI();
+  showToast('Joining party ' + watchParty.roomId + '...');
+}
+
+function leaveWatchParty() {
+  if (!watchParty.active) return;
+  if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
+    dblockbusterState.ws.send(JSON.stringify({
+      type: 'watch-party-leave',
+      roomId: watchParty.roomId
+    }));
+  }
+  watchParty.active = false;
+  watchParty.roomId = null;
+  watchParty.isHost = false;
+  watchParty.peers = 0;
+  updateWatchPartyUI();
+  showToast('Left watch party');
+}
+
+function syncPlaybackState() {
+  if (!watchParty.active || !watchParty.isHost) return;
+  var video = document.getElementById('p2p-video');
+  if (!video) return;
+
+  dblockbusterState.ws.send(JSON.stringify({
+    type: 'watch-party-sync',
+    roomId: watchParty.roomId,
+    state: {
+      currentTime: video.currentTime,
+      paused: video.paused,
+      playbackRate: video.playbackRate
+    }
+  }));
+}
+
+function handleWatchPartyMessage(msg) {
+  if (msg.type === 'watch-party-sync' && !watchParty.isHost) {
+    var video = document.getElementById('p2p-video');
+    if (!video || !msg.state) return;
+    if (Math.abs(video.currentTime - msg.state.currentTime) > 2) {
+      video.currentTime = msg.state.currentTime;
+    }
+    if (msg.state.paused && !video.paused) video.pause();
+    if (!msg.state.paused && video.paused) video.play().catch(function() {});
+  }
+  if (msg.type === 'watch-party-peers') {
+    watchParty.peers = msg.count || 0;
+    updateWatchPartyUI();
+  }
+  if (msg.type === 'watch-party-joined') {
+    watchParty.active = true;
+    updateWatchPartyUI();
+    showToast('Joined party ' + watchParty.roomId);
+  }
+}
+
+function updateWatchPartyUI() {
+  var panel = document.getElementById('watch-party-panel');
+  if (!panel) return;
+
+  if (!watchParty.active) {
+    panel.innerHTML =
+      '<button id="wp-create" class="btn-play wp-btn">Create Party</button>' +
+      '<div class="wp-join-row">' +
+        '<input type="text" id="wp-code-input" class="wp-input" placeholder="Enter code" maxlength="6">' +
+        '<button id="wp-join" class="btn-outline wp-btn">Join</button>' +
+      '</div>';
+    var createBtn = document.getElementById('wp-create');
+    if (createBtn) createBtn.addEventListener('click', createWatchParty);
+    var joinBtn = document.getElementById('wp-join');
+    if (joinBtn) joinBtn.addEventListener('click', function() {
+      var input = document.getElementById('wp-code-input');
+      if (input) joinWatchParty(input.value);
+    });
+  } else {
+    panel.innerHTML =
+      '<div class="wp-active">' +
+        '<span class="wp-code">Party: <strong>' + escapeHtml(watchParty.roomId) + '</strong></span>' +
+        '<span class="wp-peers">' + (watchParty.peers + 1) + ' watching</span>' +
+        (watchParty.isHost ? '<span class="wp-host-badge">Host</span>' : '') +
+        '<button id="wp-leave" class="btn-outline wp-btn wp-leave">Leave</button>' +
+      '</div>';
+    var leaveBtn = document.getElementById('wp-leave');
+    if (leaveBtn) leaveBtn.addEventListener('click', leaveWatchParty);
+  }
+}
+
+var _watchPartySyncTimer = null;
+
+function startWatchPartySync() {
+  stopWatchPartySync();
+  if (watchParty.active && watchParty.isHost) {
+    _watchPartySyncTimer = setInterval(syncPlaybackState, 1000);
+  }
+}
+
+function stopWatchPartySync() {
+  if (_watchPartySyncTimer) {
+    clearInterval(_watchPartySyncTimer);
+    _watchPartySyncTimer = null;
+  }
+}
+
+// ===== BANDWIDTH USAGE TRACKER =====
+
+function getBandwidthStats() {
+  try { return JSON.parse(localStorage.getItem('streampal-bandwidth') || '{}'); } catch (e) { return {}; }
+}
+
+function saveBandwidthStats(stats) {
+  localStorage.setItem('streampal-bandwidth', JSON.stringify(stats));
+}
+
+function trackBandwidthUsage(bytes) {
+  var stats = getBandwidthStats();
+  var today = new Date().toISOString().split('T')[0];
+  if (!stats.daily) stats.daily = {};
+  stats.daily[today] = (stats.daily[today] || 0) + bytes;
+  stats.total = (stats.total || 0) + bytes;
+  stats.sessionBytes = (stats.sessionBytes || 0) + bytes;
+
+  var keys = Object.keys(stats.daily).sort();
+  while (keys.length > 30) {
+    delete stats.daily[keys.shift()];
+  }
+
+  saveBandwidthStats(stats);
+}
+
+function formatBytes(bytes) {
+  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(2) + ' GB';
+  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+  if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return bytes + ' B';
+}
+
+function updateBandwidthDisplay() {
+  var stats = getBandwidthStats();
+  var today = new Date().toISOString().split('T')[0];
+
+  var totalEl = document.getElementById('bw-total');
+  var todayEl = document.getElementById('bw-today');
+  var sessionEl = document.getElementById('bw-session');
+
+  if (totalEl) totalEl.textContent = formatBytes(stats.total || 0);
+  if (todayEl) todayEl.textContent = formatBytes(stats.daily && stats.daily[today] || 0);
+  if (sessionEl) sessionEl.textContent = formatBytes(stats.sessionBytes || 0);
+}
+
+function resetSessionBandwidth() {
+  var stats = getBandwidthStats();
+  stats.sessionBytes = 0;
+  saveBandwidthStats(stats);
+}
+
+// ===== NETWORK STATS DASHBOARD =====
+
+function updateNetworkDashboard() {
+  var container = document.getElementById('network-dashboard');
+  if (!container) return;
+
+  var stats = getBandwidthStats();
+  var today = new Date().toISOString().split('T')[0];
+
+  var providerRatings = {};
+  try { providerRatings = JSON.parse(localStorage.getItem('streampal-provider-ratings') || '{}'); } catch (e) {}
+
+  var totalRated = Object.keys(providerRatings).length;
+  var positiveCount = 0;
+  for (var pid in providerRatings) {
+    if (providerRatings[pid].positive) positiveCount++;
+  }
+
+  var blocked = getBlockedProviders();
+  var blockedCount = Object.keys(blocked).length;
+
+  document.getElementById('nd-total-data').textContent = formatBytes(stats.total || 0);
+  document.getElementById('nd-today-data').textContent = formatBytes(stats.daily && stats.daily[today] || 0);
+  document.getElementById('nd-providers-rated').textContent = totalRated;
+  document.getElementById('nd-positive-rate').textContent = totalRated > 0 ? Math.round(positiveCount / totalRated * 100) + '%' : 'N/A';
+  document.getElementById('nd-blocked-count').textContent = blockedCount;
+
+  var chartContainer = document.getElementById('nd-usage-chart');
+  if (chartContainer && stats.daily) {
+    var days = [];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push(d.toISOString().split('T')[0]);
+    }
+    var values = days.map(function(day) { return stats.daily[day] || 0; });
+    var max = Math.max.apply(null, values) || 1;
+
+    chartContainer.innerHTML = days.map(function(day, idx) {
+      var pct = Math.round(values[idx] / max * 100);
+      var label = day.split('-').slice(1).join('/');
+      return '<div class="nd-bar-col">' +
+        '<div class="nd-bar" style="height:' + Math.max(pct, 2) + '%"></div>' +
+        '<span class="nd-bar-label">' + label + '</span>' +
+      '</div>';
+    }).join('');
+  }
+}
+
 // ===== UTILITIES =====
 
 function showLoading(show) {
@@ -1767,6 +2126,7 @@ function dblockbusterConnect() {
       dblockbusterState.iceMode = iceMode;
       dblockbusterState.iceConfig = iceConfig;
       ws.send(JSON.stringify({ connectionType: 'viewer', messageType: 'register', type: 'register', client: 'streampal-web', iceMode: iceMode }));
+      requestAvailableContent();
 
       dblockbusterState.heartbeatTimer = setInterval(function() {
         if (ws.readyState === WebSocket.OPEN) {
@@ -1783,6 +2143,12 @@ function dblockbusterConnect() {
           dblockbusterState.content = msg.content || msg.titles || 0;
           dblockbusterState.viewers = msg.viewers || msg.clients || 0;
           updateDbUI();
+        }
+        if (msg.type === 'content-list-response') {
+          handleContentList(msg);
+        }
+        if (msg.type && msg.type.startsWith('watch-party-')) {
+          handleWatchPartyMessage(msg);
         }
       } catch (e) {}
     };
@@ -2029,6 +2395,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Initialize blocked providers list
   updateBlockedList();
+
+  // Watch party panel
+  updateWatchPartyUI();
+
+  // Reset session bandwidth counter
+  resetSessionBandwidth();
 
   // Clear history
   var clearHistoryBtn = document.getElementById('clear-history-btn');
