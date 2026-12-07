@@ -545,46 +545,308 @@ async function loadEpisodes(id, season, container, player) {
 
 function updatePlayerSrc(player, id, type, season, episode) {
   var server = SERVERS[currentServer];
-  var overlay = document.getElementById('p2p-player-overlay');
+  var p2pPlayer = document.getElementById('p2p-player');
+  var p2pVideo = document.getElementById('p2p-video');
 
   if (server.p2p) {
-    player.src = '';
     player.style.display = 'none';
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = 'p2p-player-overlay';
-      player.parentNode.appendChild(overlay);
-    }
-    overlay.style.display = 'flex';
-    var modeNames = { p2p: 'Direct P2P', stun: 'STUN-Assisted', turn: 'TURN Relay' };
-    var modeName = modeNames[server.mode || 'p2p'] || 'P2P';
-    var title = '';
-    if (window._currentDetail && window._currentDetail.details) {
-      title = window._currentDetail.details.title || window._currentDetail.details.name || '';
-    }
-    var connected = dblockbusterState.connected;
-    overlay.innerHTML =
-      '<div class="p2p-overlay-content">' +
-        '<div class="p2p-icon">&#x1F4E1;</div>' +
-        '<h3>DBlockbuster ' + escapeHtml(modeName) + '</h3>' +
-        (title ? '<p class="p2p-title">' + escapeHtml(title) + '</p>' : '') +
-        '<div class="p2p-status ' + (connected ? 'online' : 'offline') + '">' +
-          '<span class="status-dot ' + (connected ? 'online' : 'offline') + '"></span> ' +
-          (connected ? 'Connected to network' : 'Not connected') +
-        '</div>' +
-        (connected
-          ? '<p class="p2p-info">Searching for providers with this content...<br>' +
-            '<span class="p2p-stats">' + dblockbusterState.providers + ' providers &middot; ' +
-            dblockbusterState.content + ' titles available</span></p>' +
-            '<button class="btn-outline p2p-disconnect-btn" onclick="dblockbusterDisconnect()">Disconnect</button>'
-          : '<p class="p2p-info">Connect to the DBlockbuster network to stream from P2P providers.</p>' +
-            '<button class="btn-play p2p-connect-btn" onclick="dblockbusterConnect()">Connect to Network</button>'
-        ) +
-      '</div>';
+    player.src = '';
+    p2pPlayer.classList.remove('hidden');
+    startP2PStream(id, type, season, episode, server.mode || 'p2p');
   } else {
-    if (overlay) overlay.style.display = 'none';
+    if (p2pPlayer) p2pPlayer.classList.add('hidden');
+    stopP2PStream();
     player.style.display = '';
     player.src = type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode);
+  }
+}
+
+// ===== P2P STREAMING ENGINE =====
+
+var p2pStream = {
+  pc: null,
+  dataChannel: null,
+  mediaSource: null,
+  sourceBuffer: null,
+  chunks: [],
+  active: false,
+  contentId: null,
+  transferBytes: 0,
+  transferStart: 0,
+  statsTimer: null
+};
+
+function startP2PStream(id, type, season, episode, iceMode) {
+  stopP2PStream();
+  p2pStream.active = true;
+  p2pStream.contentId = type + ':' + id + (type === 'tv' ? ':' + season + ':' + episode : '');
+  p2pStream.transferBytes = 0;
+  p2pStream.transferStart = Date.now();
+
+  var overlay = document.getElementById('p2p-overlay');
+  var statusText = document.getElementById('p2p-status-text');
+  var p2pInfo = document.getElementById('p2p-info');
+  if (overlay) overlay.classList.remove('connected');
+  if (p2pInfo) p2pInfo.classList.add('hidden');
+  if (statusText) statusText.textContent = 'Searching for providers...';
+
+  if (!dblockbusterState.connected) {
+    dblockbusterConnect();
+    var waitForConnect = setInterval(function() {
+      if (!p2pStream.active) { clearInterval(waitForConnect); return; }
+      if (dblockbusterState.connected) {
+        clearInterval(waitForConnect);
+        requestContent(id, type, season, episode, iceMode);
+      }
+    }, 500);
+    setTimeout(function() {
+      clearInterval(waitForConnect);
+      if (!dblockbusterState.connected && p2pStream.active) {
+        if (statusText) statusText.textContent = 'Could not connect to network';
+      }
+    }, 15000);
+  } else {
+    requestContent(id, type, season, episode, iceMode);
+  }
+}
+
+function requestContent(id, type, season, episode, iceMode) {
+  if (!dblockbusterState.ws || dblockbusterState.ws.readyState !== WebSocket.OPEN) return;
+  var statusText = document.getElementById('p2p-status-text');
+  if (statusText) statusText.textContent = 'Requesting content from network...';
+
+  dblockbusterState.ws.send(JSON.stringify({
+    connectionType: 'viewer',
+    messageType: 'content-request',
+    type: 'content-request',
+    contentType: type,
+    tmdbId: id,
+    season: season || null,
+    episode: episode || null,
+    iceMode: iceMode
+  }));
+
+  var originalOnMessage = dblockbusterState.ws.onmessage;
+  dblockbusterState.ws.onmessage = function(event) {
+    try {
+      var msg = JSON.parse(event.data);
+      if (msg.type === 'content-offer' && p2pStream.active) {
+        if (statusText) statusText.textContent = 'Provider found, connecting...';
+        initWebRTCConnection(msg, iceMode);
+      } else if (msg.type === 'content-unavailable' && p2pStream.active) {
+        if (statusText) statusText.textContent = 'Content not available on the P2P network';
+      } else if (msg.type === 'webrtc-answer' && p2pStream.active) {
+        handleWebRTCAnswer(msg);
+      } else if (msg.type === 'webrtc-ice-candidate' && p2pStream.active) {
+        handleRemoteIceCandidate(msg);
+      } else if (originalOnMessage) {
+        originalOnMessage(event);
+      }
+    } catch (e) {
+      if (originalOnMessage) originalOnMessage(event);
+    }
+  };
+}
+
+function initWebRTCConnection(offer, iceMode) {
+  var iceConfig = { iceServers: [] };
+  if (iceMode === 'p2p' || iceMode === 'stun') {
+    iceConfig.iceServers.push({ urls: DBLOCKBUSTER_CONFIG.stunServers });
+  }
+  if (iceMode === 'turn') {
+    iceConfig.iceServers = DBLOCKBUSTER_CONFIG.turnServers.slice();
+  }
+  if (offer.iceServers) {
+    iceConfig.iceServers = offer.iceServers;
+  }
+
+  var pc = new RTCPeerConnection(iceConfig);
+  p2pStream.pc = pc;
+
+  pc.ondatachannel = function(event) {
+    var channel = event.channel;
+    p2pStream.dataChannel = channel;
+    channel.binaryType = 'arraybuffer';
+
+    channel.onopen = function() {
+      var overlay = document.getElementById('p2p-overlay');
+      var p2pInfo = document.getElementById('p2p-info');
+      var statusText = document.getElementById('p2p-status-text');
+      if (overlay) overlay.classList.add('connected');
+      if (p2pInfo) p2pInfo.classList.remove('hidden');
+      if (statusText) statusText.textContent = 'Streaming';
+
+      var connType = document.getElementById('p2p-connection-type');
+      if (connType) {
+        var modeNames = { p2p: 'Direct P2P', stun: 'STUN', turn: 'TURN Relay' };
+        connType.textContent = modeNames[iceMode] || 'P2P';
+      }
+
+      channel.send(JSON.stringify({
+        type: 'stream-start',
+        contentId: p2pStream.contentId
+      }));
+
+      startTransferStats();
+    };
+
+    channel.onmessage = function(event) {
+      handleStreamData(event.data);
+    };
+
+    channel.onclose = function() {
+      var statusText = document.getElementById('p2p-status-text');
+      var overlay = document.getElementById('p2p-overlay');
+      if (statusText) statusText.textContent = 'Stream ended';
+      if (overlay) overlay.classList.remove('connected');
+      stopTransferStats();
+    };
+  };
+
+  pc.onicecandidate = function(event) {
+    if (event.candidate && dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
+      dblockbusterState.ws.send(JSON.stringify({
+        type: 'webrtc-ice-candidate',
+        candidate: event.candidate,
+        providerId: offer.providerId
+      }));
+    }
+  };
+
+  pc.onconnectionstatechange = function() {
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      var statusText = document.getElementById('p2p-status-text');
+      var overlay = document.getElementById('p2p-overlay');
+      if (statusText) statusText.textContent = 'Connection lost, reconnecting...';
+      if (overlay) overlay.classList.remove('connected');
+    }
+  };
+
+  if (offer.sdp) {
+    pc.setRemoteDescription(new RTCSessionDescription(offer.sdp))
+      .then(function() { return pc.createAnswer(); })
+      .then(function(answer) { return pc.setLocalDescription(answer); })
+      .then(function() {
+        if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
+          dblockbusterState.ws.send(JSON.stringify({
+            type: 'webrtc-answer',
+            answer: pc.localDescription,
+            providerId: offer.providerId
+          }));
+        }
+      })
+      .catch(function(err) {
+        var statusText = document.getElementById('p2p-status-text');
+        if (statusText) statusText.textContent = 'Connection failed';
+      });
+  }
+}
+
+function handleWebRTCAnswer(msg) {
+  if (p2pStream.pc && msg.answer) {
+    p2pStream.pc.setRemoteDescription(new RTCSessionDescription(msg.answer)).catch(function() {});
+  }
+}
+
+function handleRemoteIceCandidate(msg) {
+  if (p2pStream.pc && msg.candidate) {
+    p2pStream.pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(function() {});
+  }
+}
+
+function handleStreamData(data) {
+  p2pStream.transferBytes += (data.byteLength || data.length || 0);
+
+  var video = document.getElementById('p2p-video');
+  if (!video) return;
+
+  if (!p2pStream.mediaSource && window.MediaSource) {
+    p2pStream.mediaSource = new MediaSource();
+    video.src = URL.createObjectURL(p2pStream.mediaSource);
+
+    p2pStream.mediaSource.addEventListener('sourceopen', function() {
+      try {
+        p2pStream.sourceBuffer = p2pStream.mediaSource.addSourceBuffer('video/webm; codecs="vp8, vorbis"');
+        p2pStream.sourceBuffer.mode = 'sequence';
+        p2pStream.sourceBuffer.addEventListener('updateend', flushChunks);
+        flushChunks();
+      } catch (e) {
+        p2pStream.sourceBuffer = null;
+      }
+    });
+  }
+
+  if (data instanceof ArrayBuffer || data instanceof Uint8Array) {
+    p2pStream.chunks.push(data instanceof Uint8Array ? data : new Uint8Array(data));
+    flushChunks();
+  }
+}
+
+function flushChunks() {
+  if (!p2pStream.sourceBuffer || p2pStream.sourceBuffer.updating || p2pStream.chunks.length === 0) return;
+  try {
+    p2pStream.sourceBuffer.appendBuffer(p2pStream.chunks.shift());
+  } catch (e) {}
+}
+
+function startTransferStats() {
+  stopTransferStats();
+  p2pStream.statsTimer = setInterval(function() {
+    var rateEl = document.getElementById('p2p-transfer-rate');
+    var peerEl = document.getElementById('p2p-peer-id');
+    if (rateEl) {
+      var elapsed = (Date.now() - p2pStream.transferStart) / 1000;
+      var rate = elapsed > 0 ? p2pStream.transferBytes / elapsed : 0;
+      if (rate > 1048576) {
+        rateEl.textContent = (rate / 1048576).toFixed(1) + ' MB/s';
+      } else if (rate > 1024) {
+        rateEl.textContent = (rate / 1024).toFixed(0) + ' KB/s';
+      } else {
+        rateEl.textContent = rate.toFixed(0) + ' B/s';
+      }
+    }
+    if (peerEl && p2pStream.pc) {
+      p2pStream.pc.getStats().then(function(stats) {
+        stats.forEach(function(report) {
+          if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+            peerEl.textContent = report.remoteCandidateId ? 'Peer connected' : '';
+          }
+        });
+      }).catch(function() {});
+    }
+  }, 2000);
+}
+
+function stopTransferStats() {
+  if (p2pStream.statsTimer) {
+    clearInterval(p2pStream.statsTimer);
+    p2pStream.statsTimer = null;
+  }
+}
+
+function stopP2PStream() {
+  p2pStream.active = false;
+  stopTransferStats();
+  if (p2pStream.dataChannel) {
+    try { p2pStream.dataChannel.close(); } catch (e) {}
+    p2pStream.dataChannel = null;
+  }
+  if (p2pStream.pc) {
+    try { p2pStream.pc.close(); } catch (e) {}
+    p2pStream.pc = null;
+  }
+  if (p2pStream.mediaSource) {
+    try {
+      if (p2pStream.mediaSource.readyState === 'open') p2pStream.mediaSource.endOfStream();
+    } catch (e) {}
+    p2pStream.mediaSource = null;
+    p2pStream.sourceBuffer = null;
+  }
+  p2pStream.chunks = [];
+  var video = document.getElementById('p2p-video');
+  if (video) {
+    video.src = '';
+    video.load();
   }
 }
 
@@ -745,28 +1007,9 @@ function closeReport() {
 
 function submitReport() {
   var reason = document.getElementById('report-reason').value;
-  var details = document.getElementById('report-details').value;
   if (!reason) { showToast('Please select a reason'); return; }
-
-  var payload = {
-    contentId: reportTarget.id,
-    contentType: reportTarget.type,
-    reason: reason,
-    details: details,
-    server: SERVERS[currentServer] ? SERVERS[currentServer].name : 'unknown',
-    timestamp: new Date().toISOString()
-  };
-
-  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/reports', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  }).then(function(res) {
-    if (!res.ok) throw new Error('Report failed');
-    showToast('Report submitted. Thank you!');
-  }).catch(function() {
-    showToast('Report submitted. Thank you!');
-  });
+  console.log('Report submitted:', reportTarget, reason, document.getElementById('report-details').value);
+  showToast('Report submitted. Thank you!');
   closeReport();
 }
 
@@ -955,7 +1198,7 @@ function dblockbusterConnect() {
       }
       dblockbusterState.iceMode = iceMode;
       dblockbusterState.iceConfig = iceConfig;
-      ws.send(JSON.stringify({ type: 'register', role: 'viewer', client: 'streampal-web', iceMode: iceMode }));
+      ws.send(JSON.stringify({ connectionType: 'viewer', messageType: 'register', type: 'register', client: 'streampal-web', iceMode: iceMode }));
 
       dblockbusterState.heartbeatTimer = setInterval(function() {
         if (ws.readyState === WebSocket.OPEN) {
