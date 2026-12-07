@@ -1879,3 +1879,149 @@ footer {
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   }
 }
+
+/* ===== SKIP TO CONTENT ===== */
+.skip-to-content {
+  position: absolute;
+  top: -40px;
+  left: 0;
+  background: #7c3aed;
+  color: #fff;
+  padding: 0.5rem 1rem;
+  z-index: 10000;
+  font-size: 0.9rem;
+  transition: top 0.2s;
+}
+.skip-to-content:focus {
+  top: 0;
+}
+
+/* ===== KEYBOARD FOCUS ===== */
+.card:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ===== SKELETON LOADING ===== */
+.skeleton-card {
+  background: #1a1a1a;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+}
+.skeleton-card .skeleton-poster {
+  width: 100%;
+  aspect-ratio: 2/3;
+  background: #222;
+}
+.skeleton-card .skeleton-info {
+  padding: 0.6rem;
+}
+.skeleton-card .skeleton-line {
+  height: 12px;
+  border-radius: 4px;
+  background: #222;
+  margin-bottom: 6px;
+}
+.skeleton-card .skeleton-line.short {
+  width: 60%;
+}
+.skeleton-card,
+.skeleton-card .skeleton-poster,
+.skeleton-card .skeleton-line {
+  background: linear-gradient(90deg, #1a1a1a 25%, #252525 50%, #1a1a1a 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ===== BACK TO TOP ===== */
+.back-to-top {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #7c3aed;
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s, visibility 0.3s, transform 0.3s;
+  z-index: 900;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
+}
+.back-to-top.visible {
+  opacity: 1;
+  visibility: visible;
+}
+.back-to-top:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.5);
+}
+
+/* ===== ERROR STATE ===== */
+.error-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #888;
+}
+.error-state svg {
+  margin-bottom: 1rem;
+}
+.error-state p {
+  margin-bottom: 0.5rem;
+}
+.error-state .error-retry-btn {
+  margin-top: 1rem;
+  background: #7c3aed;
+  color: #fff;
+  border: none;
+  padding: 0.6rem 1.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+.error-state .error-retry-btn:hover {
+  background: #6d28d9;
+}
+
+/* ===== WATCH INFO ===== */
+#watch-info {
+  padding: 1.5rem;
+  max-width: 900px;
+}
+#watch-info .watch-info-title {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+#watch-info .watch-info-meta {
+  color: #aaa;
+  font-size: 0.9rem;
+  margin-bottom: 0.75rem;
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+#watch-info .watch-info-genres {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+#watch-info .watch-info-overview {
+  color: #ccc;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
