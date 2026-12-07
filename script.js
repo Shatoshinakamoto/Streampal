@@ -16,6 +16,22 @@ var AdServersInfo = {
 var Bookmarks = [];
 var BookmarksJson;
 
+var DBLOCKBUSTER_CONFIG = {
+  gatewayUrl: 'wss://gateway.dblockbuster.com',
+  apiBaseUrl: 'https://api.dblockbuster.com',
+  reconnectInterval: 5000,
+  heartbeatInterval: 30000
+};
+
+var dblockbusterState = {
+  connected: false,
+  ws: null,
+  providers: [],
+  availableContent: { movies: [], tv: [] },
+  heartbeatTimer: null,
+  reconnectTimer: null
+};
+
 window.open = function(text) { console.log('tried to Open: ' + text); return true; };
 
 //Override Existing Window.alert function to combat popups and alerts!
@@ -947,6 +963,16 @@ function updateMovieContainer() {
           //document.getElementById("watchMoviePlayer").setAttribute('src', adServersList[Loc].url);
         } catch (e) { return; }
       }
+
+      if (server === 7) {
+        if (requestDblockbusterStream(id, 'movie')) {
+          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('src', 'about:blank');
+        } else {
+          document.getElementById("watchMoviePlayer").removeAttribute('sandbox');
+          document.getElementById("watchMoviePlayer").setAttribute('src', 'about:blank');
+        }
+      }
   }
 }
 
@@ -1234,6 +1260,16 @@ function updateTvPlayer(season, episode) {
       //document.getElementById("watchTvPlayer").setAttribute('src', adServersList[Loc].url);
     } catch (e) { return; }
   }
+
+  if (server === 7) {
+    if (requestDblockbusterStream(id, 'tv', season, episode)) {
+      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      document.getElementById("watchTvPlayer").setAttribute('src', 'about:blank');
+    } else {
+      document.getElementById("watchTvPlayer").removeAttribute('sandbox');
+      document.getElementById("watchTvPlayer").setAttribute('src', 'about:blank');
+    }
+  }
 }
 
 
@@ -1242,22 +1278,19 @@ function test() {
   //console.log("Logo Clicked!");
   //console.log("Autohide Value: ", Autohide);
   if (Autohide == true) {
-    //console.log("Hiding Tab Labels!");
-    document.getElementById("tababoutlabel")
     document.getElementById("tababoutlabel").setAttribute("style", "display: none");
     document.getElementById("tabhomelabel").setAttribute("style", "display: none");
     document.getElementById("tabchannelslabel").setAttribute("style", "display: none");
-    //document.getElementById("tabcountrylabel").setAttribute("style", "display: none");
+    if (document.getElementById("tabdblockbusterlabel")) document.getElementById("tabdblockbusterlabel").setAttribute("style", "display: none");
     document.getElementById("tabmovieslabel").setAttribute("style", "display: none");
     document.getElementById("tabtvlabel").setAttribute("style", "display: none");
     document.getElementById("tabsearchlabel").setAttribute("style", "display: none");
     document.getElementById("tabwatchlabel").setAttribute("style", "display: none");
-    //console.log(document.getElementById("tababoutlabel").getAttribute("display"));
   } else {
     document.getElementById("tababoutlabel").removeAttribute("style");
     document.getElementById("tabhomelabel").removeAttribute("style");
     document.getElementById("tabchannelslabel").removeAttribute("style");
-    //document.getElementById("tabcountrylabel").removeAttribute("style");
+    if (document.getElementById("tabdblockbusterlabel")) document.getElementById("tabdblockbusterlabel").removeAttribute("style");
     document.getElementById("tabmovieslabel").removeAttribute("style");
     document.getElementById("tabtvlabel").removeAttribute("style");
     document.getElementById("tabsearchlabel").removeAttribute("style");
@@ -2860,5 +2893,197 @@ function tvshowinitstonerexample() {
         ;*/
   } catch (e) {
     console.log(e);
+  }
+}
+
+function dblockbusterConnect() {
+  if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) return;
+  try {
+    dblockbusterState.ws = new WebSocket(DBLOCKBUSTER_CONFIG.gatewayUrl);
+    dblockbusterState.ws.onopen = function() {
+      dblockbusterState.connected = true;
+      updateDblockbusterStatus();
+      dblockbusterState.ws.send(JSON.stringify({
+        type: 'register',
+        clientType: 'requester',
+        timestamp: Date.now()
+      }));
+      dblockbusterState.heartbeatTimer = setInterval(function() {
+        if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
+          dblockbusterState.ws.send(JSON.stringify({ type: 'heartbeat' }));
+        }
+      }, DBLOCKBUSTER_CONFIG.heartbeatInterval);
+    };
+    dblockbusterState.ws.onmessage = function(event) {
+      try {
+        var msg = JSON.parse(event.data);
+        handleDblockbusterMessage(msg);
+      } catch (e) { }
+    };
+    dblockbusterState.ws.onclose = function() {
+      dblockbusterState.connected = false;
+      updateDblockbusterStatus();
+      clearInterval(dblockbusterState.heartbeatTimer);
+      dblockbusterState.reconnectTimer = setTimeout(dblockbusterConnect, DBLOCKBUSTER_CONFIG.reconnectInterval);
+    };
+    dblockbusterState.ws.onerror = function() {
+      dblockbusterState.connected = false;
+      updateDblockbusterStatus();
+    };
+  } catch (e) {
+    dblockbusterState.connected = false;
+    updateDblockbusterStatus();
+  }
+}
+
+function dblockbusterDisconnect() {
+  clearInterval(dblockbusterState.heartbeatTimer);
+  clearTimeout(dblockbusterState.reconnectTimer);
+  if (dblockbusterState.ws) {
+    dblockbusterState.ws.close();
+    dblockbusterState.ws = null;
+  }
+  dblockbusterState.connected = false;
+  dblockbusterState.providers = [];
+  dblockbusterState.availableContent = { movies: [], tv: [] };
+  updateDblockbusterStatus();
+}
+
+function handleDblockbusterMessage(msg) {
+  switch (msg.type) {
+    case 'providerList':
+      dblockbusterState.providers = msg.providers || [];
+      updateDblockbusterProviderCount();
+      break;
+    case 'contentUpdate':
+      if (msg.contentType === 'movie') {
+        dblockbusterState.availableContent.movies = msg.content || [];
+      } else if (msg.contentType === 'tv') {
+        dblockbusterState.availableContent.tv = msg.content || [];
+      }
+      updateDblockbusterContent();
+      break;
+    case 'streamReady':
+      if (msg.streamUrl) {
+        var player = document.getElementById("watchMoviePlayer") || document.getElementById("watchTvPlayer");
+        if (player) {
+          player.removeAttribute('sandbox');
+          player.setAttribute('src', msg.streamUrl);
+        }
+      }
+      break;
+    case 'registered':
+      fetchDblockbusterNetworkStatus();
+      break;
+  }
+}
+
+function fetchDblockbusterNetworkStatus() {
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/status')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.connectedNodes) {
+        dblockbusterState.providers = new Array(data.connectedNodes);
+      }
+      updateDblockbusterProviderCount();
+      updateDblockbusterStatus();
+    })
+    .catch(function() { });
+
+  fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/content/search?q=')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.results) {
+        dblockbusterState.availableContent = data.results;
+        updateDblockbusterContent();
+      }
+    })
+    .catch(function() { });
+}
+
+function requestDblockbusterStream(tmdbId, type, season, episode) {
+  if (!dblockbusterState.connected || !dblockbusterState.ws) {
+    return false;
+  }
+  var request = {
+    type: 'streamRequest',
+    tmdbId: tmdbId,
+    contentType: type,
+    timestamp: Date.now()
+  };
+  if (type === 'tv' && season && episode) {
+    request.season = parseInt(season);
+    request.episode = parseInt(episode);
+  }
+  dblockbusterState.ws.send(JSON.stringify(request));
+  return true;
+}
+
+function updateDblockbusterStatus() {
+  var statusEl = document.getElementById('dblockbuster-status');
+  var connectBtn = document.getElementById('dblockbuster-connect-btn');
+  if (statusEl) {
+    statusEl.innerHTML = dblockbusterState.connected
+      ? '<span style="color: #00ff88;">&#9679; Connected to DBlockbuster Network</span>'
+      : '<span style="color: #ff4444;">&#9679; Disconnected</span>';
+  }
+  if (connectBtn) {
+    connectBtn.textContent = dblockbusterState.connected ? 'Disconnect' : 'Connect to Network';
+    connectBtn.onclick = dblockbusterState.connected ? dblockbusterDisconnect : dblockbusterConnect;
+  }
+}
+
+function updateDblockbusterProviderCount() {
+  var countEl = document.getElementById('dblockbuster-provider-count');
+  if (countEl) {
+    var count = Array.isArray(dblockbusterState.providers) ? dblockbusterState.providers.length : 0;
+    countEl.textContent = count + ' provider' + (count !== 1 ? 's' : '') + ' online';
+  }
+}
+
+function updateDblockbusterContent() {
+  var contentEl = document.getElementById('dblockbuster-content-list');
+  if (!contentEl) return;
+  var movies = dblockbusterState.availableContent.movies || [];
+  var tv = dblockbusterState.availableContent.tv || [];
+  if (movies.length === 0 && tv.length === 0) {
+    contentEl.innerHTML = '<p style="color: #aaa; text-align: center;">No content available on the network yet. Become a provider to share content!</p>';
+    return;
+  }
+  var html = '';
+  if (movies.length > 0) {
+    html += '<h3 style="color: #a56ee7;">Available Movies (' + movies.length + ')</h3>';
+    html += '<ul class="card-container" style="list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;">';
+    movies.slice(0, 20).forEach(function(movie) {
+      html += '<li class="card" style="cursor:pointer;min-width:150px;" onclick="searchDblockbusterContent(\'' + (movie.title || '').replace(/'/g, "\\'") + '\',\'movie\')">';
+      html += '<h3 class="card-title">' + (movie.title || 'Unknown') + '</h3></li>';
+    });
+    html += '</ul>';
+  }
+  if (tv.length > 0) {
+    html += '<h3 style="color: #a56ee7;">Available TV Shows (' + tv.length + ')</h3>';
+    html += '<ul class="card-container" style="list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;">';
+    tv.slice(0, 20).forEach(function(show) {
+      html += '<li class="card" style="cursor:pointer;min-width:150px;" onclick="searchDblockbusterContent(\'' + (show.name || '').replace(/'/g, "\\'") + '\',\'tv\')">';
+      html += '<h3 class="card-title">' + (show.name || 'Unknown') + '</h3></li>';
+    });
+    html += '</ul>';
+  }
+  contentEl.innerHTML = html;
+}
+
+function searchDblockbusterContent(query, type) {
+  document.getElementById("tababout").checked = false;
+  document.getElementById("tabhome").checked = false;
+  document.getElementById("tabchannels").checked = false;
+  if (document.getElementById("tabdblockbuster")) document.getElementById("tabdblockbuster").checked = false;
+  document.getElementById("tabmovies").checked = false;
+  document.getElementById("tabtvshows").checked = false;
+  document.getElementById("tabsearch").checked = true;
+  document.getElementById("tabwatch").checked = false;
+  var searchInput = document.getElementById("SearchInput");
+  if (searchInput) {
+    searchInput.value = query;
+    search(query);
   }
 }
