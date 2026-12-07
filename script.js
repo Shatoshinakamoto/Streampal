@@ -62,12 +62,25 @@ function navigate(page, data) {
   currentPage = page;
   window.scrollTo(0, 0);
 
+  // Push hash route
+  var hash = '#/' + page;
+  if (page === 'detail' && data) hash = '#/detail/' + data.type + '/' + data.id;
+  if (page === 'watch' && data) {
+    hash = '#/watch/' + data.type + '/' + data.id;
+    if (data.type === 'tv' && data.season) hash += '/' + data.season + '/' + (data.episode || 1);
+  }
+  if (location.hash !== hash) history.pushState(null, '', hash);
+
   if (page === 'home' && !target.dataset.loaded) loadHome();
   if (page === 'movies' && !target.dataset.loaded) loadMovies();
   if (page === 'shows' && !target.dataset.loaded) loadShows();
   if (page === 'mylist') loadMyList();
+  if (page === 'history') loadHistory();
+  if (page === 'faq') initFaq();
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode);
+
+  updateContinueWatching();
 }
 
 // ===== HOME PAGE =====
@@ -447,10 +460,12 @@ async function loadWatch(id, type, season, episode) {
 
     // Watch history
     var title = '';
+    var posterPath = '';
     if (window._currentDetail && window._currentDetail.details) {
       title = window._currentDetail.details.title || window._currentDetail.details.name || '';
+      posterPath = window._currentDetail.details.poster_path || '';
     }
-    addToHistory(id, type, title);
+    addToHistory(id, type, title, posterPath);
 
     setCookie('watchId', id);
     setCookie('watchType', type);
@@ -583,13 +598,65 @@ function migrateOldBookmarks() {
 
 // ===== WATCH HISTORY =====
 
-function addToHistory(id, type, title) {
+function addToHistory(id, type, title, posterPath) {
   var history = [];
   try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
   history = history.filter(function(h) { return !(h.id == id && h.type === type); });
-  history.unshift({ id: id, type: type, title: title, timestamp: Date.now() });
+  history.unshift({ id: id, type: type, title: title, poster_path: posterPath || '', timestamp: Date.now() });
   if (history.length > 50) history = history.slice(0, 50);
   localStorage.setItem('streampal-history', JSON.stringify(history));
+}
+
+function loadHistory() {
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  var grid = document.getElementById('history-grid');
+  var empty = document.getElementById('history-empty');
+  var clearBtn = document.getElementById('clear-history-btn');
+  grid.innerHTML = '';
+
+  if (history.length === 0) {
+    empty.classList.remove('hidden');
+    grid.classList.add('hidden');
+    clearBtn.classList.add('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  grid.classList.remove('hidden');
+  clearBtn.classList.remove('hidden');
+  history.forEach(function(h) {
+    var card = document.createElement('div');
+    card.className = 'card';
+    var poster = h.poster_path ? IMG_BASE + '/w342' + h.poster_path : 'assets/logos/TabLogo.png';
+    var timeAgo = getTimeAgo(h.timestamp);
+    card.innerHTML =
+      '<img src="' + poster + '" alt="' + escapeHtml(h.title) + '" loading="lazy">' +
+      '<div class="card-info">' +
+      '<div class="card-title">' + escapeHtml(h.title) + '</div>' +
+      '<div class="card-meta">' + timeAgo + '</div>' +
+      '</div>';
+    card.onclick = function() { navigate('detail', { id: h.id, type: h.type }); };
+    grid.appendChild(card);
+  });
+}
+
+function clearHistory() {
+  localStorage.removeItem('streampal-history');
+  loadHistory();
+  showToast('Watch history cleared');
+}
+
+function getTimeAgo(timestamp) {
+  var diff = Date.now() - timestamp;
+  var mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return mins + 'm ago';
+  var hours = Math.floor(mins / 60);
+  if (hours < 24) return hours + 'h ago';
+  var days = Math.floor(hours / 24);
+  if (days < 30) return days + 'd ago';
+  return new Date(timestamp).toLocaleDateString();
 }
 
 // ===== REPORT MODAL =====
@@ -683,6 +750,110 @@ function populateFilters() {
   });
 }
 
+// ===== CONTINUE WATCHING =====
+
+function updateContinueWatching() {
+  var bar = document.getElementById('continue-watching-bar');
+  if (!bar) return;
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  if (!watchId || currentPage === 'watch') {
+    bar.classList.add('hidden');
+    return;
+  }
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  var entry = history.find(function(h) { return h.id == watchId && h.type === watchType; });
+  var titleEl = document.getElementById('cw-title');
+  titleEl.textContent = entry ? entry.title : (watchType === 'tv' ? 'TV Show' : 'Movie');
+  bar.classList.remove('hidden');
+}
+
+function resumeWatching() {
+  var watchId = getCookie('watchId');
+  var watchType = getCookie('watchType');
+  if (!watchId) return;
+  var data = { id: parseInt(watchId), type: watchType };
+  if (watchType === 'tv') {
+    data.season = parseInt(getCookie('season')) || 1;
+    data.episode = parseInt(getCookie('episode')) || 1;
+  }
+  navigate('watch', data);
+}
+
+function dismissContinueWatching() {
+  document.getElementById('continue-watching-bar').classList.add('hidden');
+}
+
+// ===== FAQ =====
+
+function initFaq() {
+  document.querySelectorAll('.faq-question').forEach(function(btn) {
+    if (btn._faqBound) return;
+    btn._faqBound = true;
+    btn.addEventListener('click', function() {
+      var item = this.closest('.faq-item');
+      item.classList.toggle('open');
+    });
+  });
+}
+
+// ===== SHARE =====
+
+function shareContent(type, id, season, episode) {
+  var hash = '#/detail/' + type + '/' + id;
+  if (season !== undefined) hash = '#/watch/' + type + '/' + id + '/' + season + '/' + (episode || 1);
+  var url = location.origin + location.pathname + hash;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function() {
+      showToast('Link copied to clipboard!');
+    }).catch(function() {
+      fallbackCopy(url);
+    });
+  } else {
+    fallbackCopy(url);
+  }
+}
+
+function fallbackCopy(text) {
+  var input = document.createElement('input');
+  input.value = text;
+  document.body.appendChild(input);
+  input.select();
+  document.execCommand('copy');
+  document.body.removeChild(input);
+  showToast('Link copied to clipboard!');
+}
+
+// ===== HASH ROUTING =====
+
+function parseHash() {
+  var hash = location.hash;
+  if (!hash || hash.length < 3) return null;
+  var parts = hash.substring(2).split('/');
+  var page = parts[0];
+  if (page === 'detail' && parts.length >= 3) {
+    return { page: 'detail', data: { type: parts[1], id: parseInt(parts[2]) } };
+  }
+  if (page === 'watch' && parts.length >= 3) {
+    var data = { type: parts[1], id: parseInt(parts[2]) };
+    if (parts.length >= 4) data.season = parseInt(parts[3]);
+    if (parts.length >= 5) data.episode = parseInt(parts[4]);
+    return { page: 'watch', data: data };
+  }
+  if (['home', 'movies', 'shows', 'mylist', 'history', 'faq'].indexOf(page) >= 0) {
+    return { page: page };
+  }
+  return null;
+}
+
+function handleHashChange() {
+  var route = parseHash();
+  if (route) {
+    navigate(route.page, route.data);
+  }
+}
+
 // ===== INIT =====
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -764,14 +935,56 @@ document.addEventListener('DOMContentLoaded', function() {
   var reportCancel = document.getElementById('report-cancel');
   if (reportCancel) reportCancel.addEventListener('click', closeReport);
 
+  // Clear history
+  var clearHistoryBtn = document.getElementById('clear-history-btn');
+  if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', clearHistory);
+
+  // Continue Watching bar
+  var cwResume = document.getElementById('cw-resume-btn');
+  if (cwResume) cwResume.addEventListener('click', resumeWatching);
+  var cwDismiss = document.getElementById('cw-dismiss-btn');
+  if (cwDismiss) cwDismiss.addEventListener('click', dismissContinueWatching);
+
+  // Share buttons (detail page)
+  var detailShareBtn = document.getElementById('detail-share-btn');
+  if (detailShareBtn) {
+    detailShareBtn.addEventListener('click', function() {
+      if (window._currentDetail) {
+        shareContent(window._currentDetail.type, window._currentDetail.id);
+      }
+    });
+  }
+
+  // Share button (watch page)
+  var watchShareBtn = document.getElementById('watch-share-btn');
+  if (watchShareBtn) {
+    watchShareBtn.addEventListener('click', function() {
+      var watchId = getCookie('watchId');
+      var watchType = getCookie('watchType');
+      if (watchId) {
+        var season = watchType === 'tv' ? getCookie('season') : undefined;
+        var episode = watchType === 'tv' ? getCookie('episode') : undefined;
+        shareContent(watchType, watchId, season, episode);
+      }
+    });
+  }
+
+  // Hash change listener
+  window.addEventListener('hashchange', handleHashChange);
+
   // Migrate old data
   migrateOldBookmarks();
 
   // Populate filter dropdowns
   populateFilters();
 
-  // Navigate to home
-  navigate('home');
+  // Parse initial hash or navigate home
+  var initialRoute = parseHash();
+  if (initialRoute) {
+    navigate(initialRoute.page, initialRoute.data);
+  } else {
+    navigate('home');
+  }
 
   // PWA
   if ('serviceWorker' in navigator) {
