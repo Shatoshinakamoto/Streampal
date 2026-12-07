@@ -6,65 +6,6 @@ body {
   background: #363845;
   margin: 0rem;
 }
-/*
-.kofi-container {
-    /* Position the container fixed on the screen (e.g., bottom right) 
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    /* Ensure it's above other content 
-    z-index: 1000;
-    /* Add a smooth transition for hover effects
-    transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
-}
-
-.kofi-container:hover {
-    /* Example hover effect: lift the container slightly
-    transform: translateY(-5px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.kofi-link {
-    /* Ensure the link doesn't have default text decoration
-    text-decoration: none;
-    display: block;
-}
-
-.kofi-image {
-    /* Style the image 
-    width: 150px; /* Adjust size as needed
-    height: auto;
-    display: block;
-    border-radius: 8px; /* Optional: adds rounded corners
-    /* Add a transition for image-specific hover effects if desired
-    transition: opacity 0.3s ease-in-out;
-}
-
-.kofi-container:hover .kofi-image {
-    /* Example hover effect: slightly change opacity of the image
-    opacity: 0.85;
-}
-
-.kofi-button {
-    /* Style the button
-    background-color: #FF5E5E; /* Kofi brand color
-    color: white;
-    padding: 10px 15px;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    width: 100%; /* Make the button match the image width
-    margin-top: 5px;
-    /* Add a transition for button hover effects
-    transition: background-color 0.3s ease-in-out;
-}
-
-.kofi-button:hover {
-    /* Example button hover effect: slightly darker background
-    background-color: #e64c4c;
-}
-*/
-
 
 .card2[data-tag="checked"] { 
   /*transition: .5s;*/
@@ -95,14 +36,13 @@ input[type="checkbox"]{
 /*                              /// insert edited fix  : vampyre
 */
 .homeDiv1 { 
-/*display:flexbox;*/
   background-color:#292929;
-  display: flexbox;
+  display: flex;
   padding-bottom: 1rem;
 }
 .homeDiv2 {
   background-color:#000000;
-  display:flexbox;
+  display: flex;
 }
 
 .homeDiv2 p {
@@ -137,14 +77,14 @@ input[type="checkbox"]{
   /*  bookmark classing and flexing */
 
 .homeDiv01 {
-  display:flexbox;
+  display: flex;
   background-color:#292929;
   padding-bottom: 1rem;
 }
 
 .homeDiv02 {
   background-color:#025a15;
-  display: flexbox;
+  display: flex;
 }
 
 .homeDiv02 p {
@@ -254,14 +194,14 @@ are all used  */
 
 /* Beginning of movie and tv show sections styling! */
 .cardContainerDiv1 {
-  display: flexbox;
+  display: flex;
   padding-bottom: 1rem;
   width: 100%;
 }
 
 .cardContainerDiv02 {
   background-color:#025a15;
-  display:flexbox
+  display: flex;
 }
 
 .cardContainerDiv02 input {
@@ -288,7 +228,7 @@ are all used  */
 
 .cardContainerDiv2 {
   background-color:#242424;
-  display:flexbox
+  display: flex;
 }
 
 /*.cardContainerDiv2 p {
@@ -891,25 +831,7 @@ input[type="search"]:focus {
   box-shadow: 0 5px 15px rgba(0, 0, 0, 15%);
   scroll-snap-align: start;
   transition: all 0.2s;
-  cursor:crosshair;
-  animation: animation1 2s infinite delay infinite none ;
-
-}
-li .card2 { 
-  border: red;
-  animation-name: animation1; 
-}
-
-@keyframes animation1 {
-  0% {
-    transform: rotateX(50deg);
-  }
-  50% {
-    transform: rotateX(100deg);
-  }
-  100% {
-    transform: rotateX(150deg);
-  }
+  cursor: pointer;
 }
 
 .card2:hover { 

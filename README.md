@@ -1,69 +1,59 @@
-# Streampal
+# StreamPal
 
-![CM-Badge-2](https://github.com/satoshinakamoto-ai/Streampal/blob/main/assets/CM-Badge-2.png)
+A free movie and TV show browsing website built as a static HTML/JavaScript single-page application. StreamPal uses the TMDB (The Movie Database) API to discover, search, and browse content, with multiple embed server options for viewing.
 
+## Features
 
-- Free Streaming Search Engine Website called StreamPal which doesnt host any files directly on its site.
-- With a P2P Video Providing Service Included ontop of the search engine design!
-# We have updated to a newer method utilizing Third Party Provider Until DBlockbuster is finished instead of IPFS So please ignore most of this below except for the Decentralized stuff, and the autoplay function that will be coming soon...
+- **Movie & TV Show Browsing** - Popular, trending, and categorized content powered by TMDB
+- **Genre Channels** - Browse by Action, Comedy, Drama, Horror, Sci-Fi, Animation, Documentary, and Romance
+- **Search** - Find any movie or TV show in the TMDB database
+- **Bookmarks** - Save your favorite content for quick access (stored locally)
+- **Watch History** - Automatically tracks what you've watched
+- **Multiple Servers** - Choose from several embed providers for playback
+- **Season & Episode Selection** - Full TV show navigation with season/episode pickers
+- **Content Reporting** - Report problematic content for moderation review
+- **Progressive Web App** - Install as a standalone app on any device
+- **Responsive Design** - Works on desktop, tablet, and mobile
+- **No Backend Required** - Runs entirely as a static site
 
-- We also have a niffty file Provider tool Application programmed in nodeJS and using the Electron Module for graphical display to allow drag and drop of video files easily into the proper folder structures along with the easy auto upload to ipfs and publish function it has built into the application so it will help cut down on alot of clicks and drags and folder naming as it auto uploads all the Repositorys you create under own folders so you can compartmentalize where files are to help categorize by your choosing and such.
+## Getting Started
 
-# Current Features
-- Functioning Progressive Web App
-- Watch History
-- Bookmarks
-- Show all
-- Scroll layout like netflix to help reduce the need for multiple pages
-- All designed within a single html file not constantly loading a new site for each Tv show or Movies all contained within one Site which is StreamPal
-- Sandboxed Embedded Video Players
-- Non Sandboxed Embedded Video Players
-- Spiders and Scrapes Using public apis to gather additional video player server providers!
-- Tv Section is complete! besides the genre section
-- Search Bar is fully functionable and Complete! so you can search any movie that is in the TMDB.
-- Server Selector on the watch page along with episode and season selector for tv shows!
-- Movie Section is complete! beside the genre sections
+1. Clone the repository
+2. Open `index.html` in a browser, or serve with any static file server
+3. Browse movies and TV shows from the Home, Movies, TV Shows, or Channels tabs
+4. Select content and navigate to the Watch tab to view
 
-# Coming Soon Features
-- Watch Later List aka Watch List incase you dont want to bookmark but might want to peep somethings out without cluttering your bookmarks!
-- Tv Genre Section
-- Movie Genre Section
-- And maybe a few other things also we include a Documentation page for anyone who wants to become a file provider without having to have a server using IPFS network but this service isnt complete
-- Once the Tools are completed like a script to help auto add to ipfs file folders and publish for you etc.. along with The File Structure Generator Tool which will help generate the Folder structures properly
-- Along with including URL list editor tool to help with providing URLS for the sources and eventually i imagine someone will take this strucuture design and automate the upload of files and storing of urls to be a URL provider
+## Project Structure
 
-#   Updates
-# 12/1/23
-I own dblockbuster.com and streampal has been moved to one of its subdomain.
-I have successfully streamed in the browser without nowhere near the wait time we had like ipfs using DBlockbuster working on pushing for production release to get ready to implement to the site.
-Electron File Provider Application has implemented the new dblockbuster service and deprecated the old sse aka server sent events with post endpoint to respond p2p protocol. now it utilizes websockets using the same relay system instead finally got to around to implementing anybody providing a server to relay to the network unlike before we had are set servers.
-I would personally like to thank everyone for being patient with me along this journey of taking on multiple projects at once.
-Also I hope yall are enjoying our already existing server providers if you haven't already be sure to download the pwa through brave browser with brave shield enabled to get ad free experience!
+```
+index.html          - Main application page (single-page app)
+script.js           - Core application logic (TMDB API, navigation, bookmarks, reporting)
+script2.js          - UI animations and logo effects
+style.css           - Main stylesheet (dark theme)
+styleanimation.css  - CSS keyframe animations
+manifest.json       - PWA manifest
+pwabuilder-sw.js    - Service worker for PWA support
+sitemap.xml         - Sitemap for search engines
+assets/             - Images, logos, icons, and fonts
+docs/               - Additional documentation
+```
 
-# 11/3/23 
-We deprecated the concept and implementation of ipfs due to the slow serving speeds, inconsistencies of files. We have started the development of a new service which will still offer the zero ads and autoplay experience we where hoping for now
-# 3/11/23
-- Currently have a working Electron Node JS Application for File providers to be able to provide through smee just finishing on touching it up and making it easier to use with some drag and drop functions before releasing along with some configuration options which is going to require me to redo some of it quite a bit of its coding actually so it will be coming out soon Also Another Project will be working on is the Cache Database Provider incase there node is not receiving smee msgs but they where cached by database provider the database provider will ensure the file providers files will be accessible! basically this just listens in on them keeps a db of there ping.json Structure each provider you have that can provide a file you post a array list of them to the smee ensuring the system stays running! probably gonna have to include file size checks to ensure files wont go over something like 120mbs or something like this!
-- if you want to peep the nodeJS application you can at the replit link here havent pushed the electron update to the replit yet but will soon once i finish up the final touches!
+## Tech Stack
 
-# Our Goals
-- We wish to decentralize video streaming of movies and tv shows along with making it as mobile friendly as netflix or plutotv or tubi but instead of using a app you can do it straight through the browser
-- We hope to be able to cut down loads of ads by sandboxing the embedded video players but sadly some servers detect sandbox so for those servers we recommend using the Brave browser
-- We hope you enjoy our site and as always we wish to remain as legal as possible which is why we don't directly host any content which is listed on our website and neither are we affiliated with the providers in anyway so we are not held liable for any content that may break any copyright infringments.
+- **HTML5 / CSS3 / Vanilla JavaScript** - No frameworks or build tools
+- **Bootstrap 5.1.3** - Grid and utility classes (CDN)
+- **TMDB API v3** - Movie and TV show metadata
+- **localStorage** - Bookmarks, watch history, and reports
+- **Service Worker** - Offline PWA support
 
+## Content Reporting
 
-# Disclaimer
-- All Files and Content/Videos/Pictures displayed on the site is not directly hosted by or associated with StreamPal in any means or anyway so please be sure to reach out to each Individual File Providers server if you have any issues with a File or Content/Video/Picture that they may have posted!
-- This site is nothing more then a search engine as such just like any other search engines out there!
-- StreamPal and I the sole creator of it am not legally liable for any copyrighted materials or content that it may find and display on the site so therefore StreamPal or Github is NOT responsible for any of the material displayed on the https://satoshinakamoto-ai.github.io/Streampal Website!
-- If you have any issues with material that may be displayed please find out what server the content is displayed on and properly serve proper DMCA notices to those servers we do not host any files on any of our servers or Github's servers as that would be breaking TOS agreement with Github!
-- We do not and will not create any kind of censorship on our site or our search engine if there is a file available from a server it will display it if you have issues again please reach out to those servers we do not Condone or Advise the publishing of Copyrighted Material!
-- Although we advise how to publish and where to publish we trust the users will properly post legal content that does not infringe on any Copyrights!
+Users can report problematic content from the Watch tab using the Report button. Reports are stored locally and intended for review through a separate moderation system.
 
+## Disclaimer
 
-# Easter egg 🥚 
-Shatoshi Nakamoto waz here.... the original name Sha was took out and replace with sa by the team to cover the algorithm utilized although the algorithm used is still a custom made version of sha-256 algorithm to prevent rainbow hash table attacks and more which was made by me not allowed to be publicly known.
-Commonly referred to as the AW-SHA-256-RAINX
-due to its unique nature of being a Algorithm Wrapper of Sha256 and prevents rainbow hash table attacks due to its ability to grow and decrease output size basically scrambling the dataset being hashed along with a 2 way digest to make it encryptable and decryptable. And using a very unique Xcution style manner to execute it.
+StreamPal does not host any video content. All media is sourced from third-party embed providers. StreamPal functions as a search and discovery interface powered by the TMDB API. If you have concerns about specific content, please contact the relevant embed provider directly.
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/K3K61ROI4I)
+## License
+
+This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
