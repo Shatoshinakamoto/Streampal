@@ -505,6 +505,17 @@
       </div>
 
       <div class="db-section">
+        <h2>Gateways</h2>
+        <p class="db-hint">Gateways introduce you to providers. Any provider running the DBlockbuster app can host one; add its <code>wss://</code> address here. Streampal also learns more gateways from the ones it connects to.</p>
+        <ul id="db-gateway-list" class="db-gateway-list"></ul>
+        <form id="db-gateway-form" class="db-gateway-form">
+          <input type="text" id="db-gateway-input" class="p2p-search-input" placeholder="wss://gateway.example.com" autocomplete="off">
+          <button type="submit" class="btn-play">Add gateway</button>
+        </form>
+        <p id="db-gateway-msg" class="db-hint" role="status"></p>
+      </div>
+
+      <div class="db-section">
         <h2>Search P2P Network</h2>
         <div class="p2p-search-bar">
           <input type="text" id="p2p-search-input" class="p2p-search-input" placeholder="Search for titles on the P2P network..." autocomplete="off">
@@ -829,6 +840,8 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
   </button>
 
+  <script src="dblockbuster-hub.js"></script>
+  <script src="p2p-network.js"></script>
   <script src="script.js"></script>
   <script src="extras.js"></script>
 </body>
