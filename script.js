@@ -158,6 +158,7 @@ async function loadHome() {
       setHeroBanner(hero);
     }
     populateCarousel('carousel-trending', trending.results);
+    loadContinueWatching();
 
     var results = await Promise.all([
       tmdbFetch('/movie/popular'),
@@ -180,6 +181,49 @@ async function loadHome() {
   }
 
   showLoading(false);
+}
+
+function loadContinueWatching() {
+  var section = document.getElementById('carousel-continue');
+  var track = section ? section.querySelector('.carousel-track') : null;
+  if (!track) return;
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  var states = getWatchStates();
+  var items = history.filter(function(h) {
+    var key = (h.type || 'movie') + ':' + h.id;
+    var state = states[key];
+    return state && state.timestamp > 30 && !state.finished;
+  }).slice(0, 20);
+  if (items.length === 0) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+  track.innerHTML = '';
+  items.forEach(function(h) {
+    var card = document.createElement('div');
+    card.className = 'card continue-card';
+    var poster = h.poster_path ? IMG_BASE + '/w342' + h.poster_path : 'assets/logos/TabLogo.png';
+    var key = (h.type || 'movie') + ':' + h.id;
+    var state = states[key];
+    var progress = state.duration ? Math.min(100, Math.round((state.timestamp / state.duration) * 100)) : 0;
+    var label = h.type === 'tv' && state.season ? 'S' + state.season + ' E' + state.episode : '';
+    card.innerHTML =
+      '<div class="continue-poster-wrap">' +
+        '<img src="' + poster + '" alt="' + escapeHtml(h.title) + '" loading="lazy">' +
+        '<div class="continue-progress"><div class="continue-bar" style="width:' + progress + '%"></div></div>' +
+      '</div>' +
+      '<div class="card-info">' +
+        '<div class="card-title">' + escapeHtml(h.title) + '</div>' +
+        (label ? '<div class="card-meta">' + label + '</div>' : '') +
+      '</div>';
+    card.onclick = function() {
+      var data = { id: h.id, type: h.type, resume: true };
+      if (h.type === 'tv' && state.season) { data.season = state.season; data.episode = state.episode; }
+      if (state.timestamp > 30 && !state.finished) data.resumeTimestamp = state.timestamp;
+      navigate('watch', data);
+    };
+    track.appendChild(card);
+  });
+  initScrollButtons();
 }
 
 function setHeroBanner(item) {

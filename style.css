@@ -2754,6 +2754,14 @@ body.has-mini-player { padding-bottom: 230px; }
 .db-gw-remove:hover { background: rgba(248,113,113,0.1); }
 .db-hint { font-size: .85rem; opacity: .75; }
 
+/* Continue Watching Progress */
+.continue-poster-wrap { position: relative; }
+.continue-progress {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 4px;
+  background: rgba(255,255,255,.15); border-radius: 0 0 8px 8px; overflow: hidden;
+}
+.continue-bar { height: 100%; background: #e50914; border-radius: 0 2px 2px 0; transition: width 0.3s; }
+
 /* Offline Banner */
 .offline-banner {
   position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
