@@ -1,6 +1,6 @@
 // This is the service worker with the combined offline experience (Offline page + Offline copy of pages)
 
-const CACHE = "pwabuilder-offline-page";
+const CACHE = "streampal-v1";
 
 // DBlockbuster: play peer-to-peer files with range requests. The page registers a stream
 // (size + a MessagePort); the <video> then asks /__dbb/<id>.mp4 for byte ranges, which are
@@ -87,6 +87,14 @@ self.addEventListener('install', async (event) => {
     caches.open(CACHE)
       .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .catch(() => {})
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
   );
 });
 
