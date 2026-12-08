@@ -2753,3 +2753,39 @@ body.has-mini-player { padding-bottom: 230px; }
 }
 .db-gw-remove:hover { background: rgba(248,113,113,0.1); }
 .db-hint { font-size: .85rem; opacity: .75; }
+
+/* Offline Banner */
+.offline-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+  background: #dc2626; color: #fff; text-align: center;
+  padding: 8px 16px; font-size: 0.85rem; font-weight: 500;
+  box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  transition: transform 0.3s ease;
+}
+.offline-banner.hidden { transform: translateY(-100%); pointer-events: none; }
+
+/* Keyboard Shortcut Help Modal */
+.shortcut-help-modal { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; }
+.shortcut-help-modal.hidden { display: none; }
+.shortcut-help-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
+.shortcut-help-content {
+  position: relative; background: #1a1a2e; border-radius: 12px;
+  padding: 24px 28px; max-width: 420px; width: 90%;
+  box-shadow: 0 8px 32px rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.08);
+}
+.shortcut-help-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.shortcut-help-header h3 { margin: 0; font-size: 1.1rem; color: #e2e8f0; }
+.shortcut-help-close {
+  background: none; border: none; color: #94a3b8; font-size: 1.5rem;
+  cursor: pointer; padding: 0 4px; line-height: 1;
+}
+.shortcut-help-close:hover { color: #fff; }
+.shortcut-help-grid { display: grid; gap: 8px; }
+.shortcut-row { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: #cbd5e1; }
+.shortcut-row kbd {
+  display: inline-block; min-width: 28px; text-align: center;
+  padding: 3px 8px; background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.15); border-radius: 5px;
+  font-family: inherit; font-size: 0.8rem; color: #e2e8f0;
+}
+.shortcut-row span { flex: 1; }

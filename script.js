@@ -81,9 +81,21 @@ async function tmdbFetch(endpoint, params) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
     }
   }
-  const res = await fetch(url, { headers: { accept: 'application/json', authorization: TMDB_TOKEN } });
-  if (!res.ok) throw new Error('TMDB ' + res.status);
-  return res.json();
+  var attempts = 0;
+  while (true) {
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/json', authorization: TMDB_TOKEN } });
+      if (!res.ok) throw new Error('TMDB ' + res.status);
+      return res.json();
+    } catch (err) {
+      attempts++;
+      if (attempts >= 2) {
+        if (typeof showToast === 'function') showToast('Could not reach TMDB. Check your connection.');
+        throw err;
+      }
+      await new Promise(function(r) { setTimeout(r, 2000); });
+    }
+  }
 }
 
 // ===== SPA ROUTER =====
@@ -1185,6 +1197,19 @@ function handleKeyboardShortcuts(e) {
   var isP2P = p2pVideo && !document.getElementById('p2p-player').classList.contains('hidden');
   if (!isP2P) return;
 
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+    e.preventDefault();
+    toggleShortcutHelp();
+    return;
+  }
+  if (e.key === 'Escape') {
+    var helpModal = document.getElementById('shortcut-help-modal');
+    if (helpModal && !helpModal.classList.contains('hidden')) {
+      helpModal.classList.add('hidden');
+      return;
+    }
+  }
+
   switch (e.key) {
     case ' ':
     case 'k':
@@ -1236,6 +1261,76 @@ function handleKeyboardShortcuts(e) {
       e.preventDefault();
       toggleMiniPlayer();
       break;
+  }
+}
+
+function toggleShortcutHelp() {
+  var modal = document.getElementById('shortcut-help-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'shortcut-help-modal';
+    modal.className = 'shortcut-help-modal';
+    modal.innerHTML =
+      '<div class="shortcut-help-backdrop"></div>' +
+      '<div class="shortcut-help-content">' +
+        '<div class="shortcut-help-header"><h3>Keyboard Shortcuts</h3>' +
+        '<button class="shortcut-help-close" aria-label="Close">&times;</button></div>' +
+        '<div class="shortcut-help-grid">' +
+          '<div class="shortcut-row"><kbd>Space</kbd> / <kbd>K</kbd><span>Play / Pause</span></div>' +
+          '<div class="shortcut-row"><kbd>&larr;</kbd><span>Rewind 10s</span></div>' +
+          '<div class="shortcut-row"><kbd>&rarr;</kbd><span>Forward 10s</span></div>' +
+          '<div class="shortcut-row"><kbd>&uarr;</kbd><span>Volume up</span></div>' +
+          '<div class="shortcut-row"><kbd>&darr;</kbd><span>Volume down</span></div>' +
+          '<div class="shortcut-row"><kbd>F</kbd><span>Fullscreen</span></div>' +
+          '<div class="shortcut-row"><kbd>M</kbd><span>Mute / Unmute</span></div>' +
+          '<div class="shortcut-row"><kbd>N</kbd><span>Next episode</span></div>' +
+          '<div class="shortcut-row"><kbd>P</kbd><span>Picture-in-Picture</span></div>' +
+          '<div class="shortcut-row"><kbd>S</kbd><span>Cycle speed</span></div>' +
+          '<div class="shortcut-row"><kbd>T</kbd><span>Theater mode</span></div>' +
+          '<div class="shortcut-row"><kbd>I</kbd><span>Mini player</span></div>' +
+          '<div class="shortcut-row"><kbd>?</kbd><span>This help</span></div>' +
+          '<div class="shortcut-row"><kbd>Esc</kbd><span>Close</span></div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    modal.querySelector('.shortcut-help-backdrop').addEventListener('click', function() {
+      modal.classList.add('hidden');
+    });
+    modal.querySelector('.shortcut-help-close').addEventListener('click', function() {
+      modal.classList.add('hidden');
+    });
+  } else {
+    modal.classList.toggle('hidden');
+  }
+}
+
+// ===== OFFLINE INDICATOR =====
+
+var _offlineBanner = null;
+
+function initOfflineIndicator() {
+  window.addEventListener('offline', function() {
+    showOfflineBanner(true);
+  });
+  window.addEventListener('online', function() {
+    showOfflineBanner(false);
+    showToast('Back online');
+  });
+  if (!navigator.onLine) showOfflineBanner(true);
+}
+
+function showOfflineBanner(offline) {
+  if (offline) {
+    if (!_offlineBanner) {
+      _offlineBanner = document.createElement('div');
+      _offlineBanner.id = 'offline-banner';
+      _offlineBanner.className = 'offline-banner';
+      _offlineBanner.textContent = 'You are offline. Some features may be unavailable.';
+      document.body.prepend(_offlineBanner);
+    }
+    _offlineBanner.classList.remove('hidden');
+  } else {
+    if (_offlineBanner) _offlineBanner.classList.add('hidden');
   }
 }
 
@@ -3198,6 +3293,9 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     navigate('home');
   }
+
+  // Offline indicator
+  initOfflineIndicator();
 
   // PWA
   if ('serviceWorker' in navigator) {
