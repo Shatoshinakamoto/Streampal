@@ -2200,16 +2200,9 @@ footer {
 .speed-option:hover { background: rgba(124,58,237,0.2); color: #fff; }
 .speed-option.active { color: #a78bfa; font-weight: 600; }
 
-/* Theater mode */
-#player-container.theater-mode {
-  max-width: 100%;
-  margin: 0;
-  border-radius: 0;
-}
-#player-container.theater-mode iframe,
-#player-container.theater-mode #p2p-player {
-  height: 80vh;
-}
+/* Theater mode (applies to the slot the persistent player docks over) */
+section[data-page="watch"].theater-mode #player-slot { max-width: 100%; padding-left: 0; padding-right: 0; }
+section[data-page="watch"].theater-mode #player-slot-box { aspect-ratio: auto; height: 80vh; border-radius: 0; }
 section[data-page="watch"].theater-mode #watch-controls,
 section[data-page="watch"].theater-mode #watch-share-bar,
 section[data-page="watch"].theater-mode #watch-info,
@@ -2221,24 +2214,53 @@ section[data-page="watch"].theater-mode #watch-recommendations {
   padding-right: 1rem;
 }
 
-/* Mini player */
-#player-container.mini-player {
-  position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
-  width: 360px;
-  height: 203px;
-  z-index: 999;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
-  resize: both;
+/* Persistent player host: docked over #player-slot-box on Watch, floating mini elsewhere */
+#player-slot { max-width: 1200px; margin: 0 auto; padding: 70px 1rem 0; }
+#player-slot-box { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
+#player-host { position: absolute; z-index: 20; background: #000; border-radius: 8px; overflow: hidden; }
+#player-host.hidden { display: none; }
+#player-host #player-container { max-width: none; margin: 0; padding: 0; width: 100%; height: 100%; }
+#player-host #video-player,
+#player-host #p2p-player { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+#player-host .mini-bar { display: none; }
+#player-host.mini {
+  position: fixed; right: 1rem; bottom: 1rem; top: auto; left: auto;
+  width: 360px; height: auto; aspect-ratio: 16 / 9; z-index: 1000;
+  border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,0.6);
 }
-#player-container.mini-player iframe,
-#player-container.mini-player #p2p-player {
-  height: 100%;
+#player-host.mini .mini-bar {
+  display: flex; align-items: center; gap: 0.25rem; position: absolute; top: 0; left: 0; right: 0; z-index: 30;
+  padding: 0.25rem 0.5rem; background: linear-gradient(rgba(0,0,0,0.85), rgba(0,0,0,0));
+  opacity: 0; transition: opacity 0.15s;
 }
+#player-host.mini:hover .mini-bar, #player-host.mini:focus-within .mini-bar { opacity: 1; }
+.mini-title { flex: 1; font-size: 0.75rem; color: #eee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-btn { background: rgba(0,0,0,0.5); color: #fff; border: 0; border-radius: 4px; width: 26px; height: 26px; cursor: pointer; font-size: 1rem; line-height: 1; }
+.mini-btn:hover { background: #7c3aed; }
+#player-host.mini #p2p-info, #player-host.mini #p2p-provider-actions,
+#player-host.mini #autoplay-overlay, #player-host.mini #rating-prompt { display: none !important; }
 body.has-mini-player { padding-bottom: 230px; }
+@media (max-width: 600px) { #player-host.mini { width: 220px; right: 0.5rem; bottom: 4.5rem; } }
+.settings-link { display: block; color: #a78bfa; padding: 0.25rem 0; font-size: 0.85rem; text-decoration: none; }
+.settings-link:hover { color: #fff; }
+
+/* Moderation + list tools */
+.mod-sub { color: #888; max-width: 760px; margin: 0.25rem 0 0; font-size: 0.9rem; }
+.mod-body { padding: 1rem 2rem 3rem; max-width: 1000px; display: grid; gap: 1.25rem; }
+.mod-card { background: #141420; border: 1px solid #2a2a3a; border-radius: 10px; padding: 1rem 1.25rem; }
+.mod-card h2 { margin: 0 0 0.5rem; font-size: 1.05rem; color: #ddd; }
+.mod-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-top: 1px solid #222; font-size: 0.85rem; color: #bbb; }
+.mod-row:first-of-type { border-top: 0; }
+.mod-row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mod-row small { color: #777; display: block; }
+.mod-empty { color: #777; font-size: 0.85rem; }
+.mod-form { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.mod-form input { flex: 1; min-width: 140px; background: #0d0d16; border: 1px solid #333; color: #eee; border-radius: 6px; padding: 0.4rem 0.6rem; }
+.mod-btn { background: #2a2a3a; color: #eee; border: 0; border-radius: 6px; padding: 0.35rem 0.8rem; cursor: pointer; font-size: 0.8rem; }
+.mod-btn:hover { background: #7c3aed; }
+.mod-btn.danger:hover { background: #b91c1c; }
+.list-tools { margin: 0.5rem 2rem 0; padding: 0.75rem 1rem; background: #141420; border: 1px solid #2a2a3a; border-radius: 10px; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.85rem; color: #aaa; }
+.list-tools select { background: #0d0d16; color: #eee; border: 1px solid #333; border-radius: 6px; padding: 0.3rem; }
 
 /* Download progress */
 .download-progress {

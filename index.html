@@ -31,6 +31,7 @@
         <a href="#" class="nav-link active" data-page="home">Home</a>
         <a href="#" class="nav-link" data-page="movies">Movies</a>
         <a href="#" class="nav-link" data-page="shows">TV Shows</a>
+        <a href="#" class="nav-link hidden" id="nav-watch" data-page="watch">Watch</a>
         <a href="#" class="nav-link" data-page="mylist">My List</a>
         <a href="#" class="nav-link" data-page="history">History</a>
         <a href="#" class="nav-link" data-page="dblockbuster">DBlockbuster</a>
@@ -74,6 +75,10 @@
       <div id="blocked-providers-list">
         <div class="blocked-empty">No blocked providers</div>
       </div>
+      <div class="settings-divider"></div>
+      <h3>Lists &amp; Moderation</h3>
+      <a href="#/moderation" class="settings-link">Moderation page</a>
+      <a href="#/mylist" class="settings-link">Import / export lists</a>
     </div>
   </nav>
 
@@ -274,58 +279,7 @@
 
     <!-- Watch Page -->
     <section data-page="watch">
-      <div id="player-container">
-        <iframe id="video-player"
-          sandbox="allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-top-navigation"
-          allowfullscreen allow="encrypted-media; autoplay"
-          src=""></iframe>
-        <div id="p2p-player" class="hidden">
-          <video id="p2p-video" autoplay playsinline controls></video>
-          <div id="p2p-overlay">
-            <div id="p2p-status">
-              <div class="p2p-spinner"></div>
-              <span id="p2p-status-text">Searching for providers...</span>
-            </div>
-            <div id="p2p-info" class="hidden">
-              <span id="p2p-peer-id"></span>
-              <span id="p2p-transfer-rate"></span>
-              <span id="p2p-connection-type"></span>
-              <span id="p2p-bitrate"></span>
-              <span id="p2p-buffer"></span>
-              <span id="p2p-packets"></span>
-            </div>
-            <div id="p2p-provider-actions" class="hidden">
-              <button id="p2p-report-btn" class="p2p-action-btn" title="Report provider">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-                Report
-              </button>
-              <button id="p2p-block-btn" class="p2p-action-btn p2p-block" title="Block this provider">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                Block
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <!-- Auto-play next episode -->
-      <div id="autoplay-overlay" class="hidden">
-        <div class="autoplay-content">
-          <span>Next episode in <strong id="autoplay-countdown">10</strong>s</span>
-          <button id="autoplay-now" class="btn-play autoplay-btn">Play Now</button>
-          <button id="autoplay-cancel" class="btn-outline autoplay-btn">Cancel</button>
-        </div>
-      </div>
-      <!-- Provider rating prompt -->
-      <div id="rating-prompt" class="hidden">
-        <span>How's this provider?</span>
-        <button id="rating-up" class="rating-btn rating-up" title="Good">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
-        </button>
-        <button id="rating-down" class="rating-btn rating-down" title="Bad">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
-        </button>
-        <button id="rating-dismiss" class="rating-btn rating-dismiss" title="Dismiss">&times;</button>
-      </div>
+      <div id="player-slot" class="player-slot"><div id="player-slot-box"></div></div>
       <div id="watch-controls">
         <div id="server-selector"></div>
         <div id="season-selector" class="hidden"></div>
@@ -388,6 +342,15 @@
           <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
         </div>
       </div>
+    </section>
+
+    <!-- Moderation Page -->
+    <section data-page="moderation">
+      <div class="page-header">
+        <h1>Moderation</h1>
+        <p class="mod-sub">Everything here is stored only in this browser. Blocking, hiding and report history never leave your device unless a report is sent to the DBlockbuster network.</p>
+      </div>
+      <div id="moderation-body" class="mod-body"></div>
     </section>
 
     <!-- History Page -->
@@ -737,6 +700,66 @@
 
   </main>
 
+  <!-- Persistent player host: lives outside the pages so it is never reloaded.
+       It docks over #player-slot on the Watch page and floats as a mini player elsewhere. -->
+  <div id="player-host" class="hidden">
+    <div id="mini-bar" class="mini-bar">
+      <span id="mini-title" class="mini-title"></span>
+      <button id="mini-expand" class="mini-btn" title="Back to Watch" aria-label="Back to Watch">&#x2922;</button>
+      <button id="mini-close" class="mini-btn" title="Stop and close" aria-label="Stop and close">&times;</button>
+    </div>
+      <div id="player-container">
+        <iframe id="video-player" title="Video player" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" src="about:blank"></iframe>
+        <div id="p2p-player" class="hidden">
+          <video id="p2p-video" autoplay playsinline controls></video>
+          <div id="p2p-overlay">
+            <div id="p2p-status">
+              <div class="p2p-spinner"></div>
+              <span id="p2p-status-text">Searching for providers...</span>
+            </div>
+            <div id="p2p-info" class="hidden">
+              <span id="p2p-peer-id"></span>
+              <span id="p2p-transfer-rate"></span>
+              <span id="p2p-connection-type"></span>
+              <span id="p2p-bitrate"></span>
+              <span id="p2p-buffer"></span>
+              <span id="p2p-packets"></span>
+            </div>
+            <div id="p2p-provider-actions" class="hidden">
+              <button id="p2p-report-btn" class="p2p-action-btn" title="Report provider">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                Report
+              </button>
+              <button id="p2p-block-btn" class="p2p-action-btn p2p-block" title="Block this provider">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+                Block
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Auto-play next episode -->
+      <div id="autoplay-overlay" class="hidden">
+        <div class="autoplay-content">
+          <span>Next episode in <strong id="autoplay-countdown">10</strong>s</span>
+          <button id="autoplay-now" class="btn-play autoplay-btn">Play Now</button>
+          <button id="autoplay-cancel" class="btn-outline autoplay-btn">Cancel</button>
+        </div>
+      </div>
+      <!-- Provider rating prompt -->
+      <div id="rating-prompt" class="hidden">
+        <span>How's this provider?</span>
+        <button id="rating-up" class="rating-btn rating-up" title="Good">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+        </button>
+        <button id="rating-down" class="rating-btn rating-down" title="Bad">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+        </button>
+        <button id="rating-dismiss" class="rating-btn rating-dismiss" title="Dismiss">&times;</button>
+      </div>
+  </div>
+
+
   <!-- Continue Watching Bar -->
   <div id="continue-watching-bar" class="hidden">
     <div class="cw-content">
@@ -793,6 +816,8 @@
       <a href="docs/index.html">Provider Docs</a>
       <span class="footer-sep">&middot;</span>
       <a href="#" onclick="navigate('faq'); return false;">FAQ</a>
+      <span class="footer-sep">&middot;</span>
+      <a href="#" onclick="navigate('moderation'); return false;">Moderation</a>
     </div>
     <div class="footer-bottom">
       <span>&copy; <span id="copyright-year">2025</span> StreamPal &mdash; GPL v3</span>
@@ -805,6 +830,7 @@
   </button>
 
   <script src="script.js"></script>
+  <script src="extras.js"></script>
 </body>
 
 </html>
