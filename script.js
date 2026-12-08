@@ -3297,6 +3297,7 @@ function fetchNodeRoles() {
     _lastCatalogData = content;
     var filter = document.getElementById('db-catalog-search');
     renderCatalog(content, filter ? filter.value : '');
+    renderActiveConnections();
   });
 }
 
@@ -3373,6 +3374,34 @@ function renderCatalog(content, filter) {
     return '<div class="db-cat-card" data-tmdb="' + (c.tmdbId || '') + '" data-type="' + type + '">' +
       '<div class="cat-title">' + escapeHtml(c.title || 'Unknown') + '</div>' +
       '<div class="cat-meta">' + badge + year + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderActiveConnections() {
+  var el = document.getElementById('db-active-connections');
+  if (!el || !window.DBBNetwork) return;
+  var metrics = window.DBBNetwork.getAllConnectionMetrics();
+  if (!metrics || !metrics.length) {
+    el.innerHTML = '<div class="rp-empty">No active peer connections</div>';
+    return;
+  }
+  el.innerHTML = metrics.map(function(m) {
+    var shortId = m.peerId.length > 12 ? m.peerId.substring(0, 12) + '...' : m.peerId;
+    var typeLabel = m.connectionType === 'relayed' ? 'Relayed' : 'Direct P2P';
+    var elapsed = Math.round((Date.now() - m.connectedAt) / 1000);
+    var duration = elapsed > 60 ? Math.round(elapsed / 60) + 'm' : elapsed + 's';
+    var rxLabel = m.bytesReceived > 1048576 ? (m.bytesReceived / 1048576).toFixed(1) + ' MB' : Math.round(m.bytesReceived / 1024) + ' KB';
+    return '<div class="db-conn-card">' +
+      '<div class="db-conn-header">' +
+        '<span class="db-conn-id" title="' + escapeHtml(m.peerId) + '">' + escapeHtml(shortId) + '</span>' +
+        '<span class="db-conn-type ' + (m.connectionType === 'relayed' ? 'relayed' : 'direct') + '">' + typeLabel + '</span>' +
+      '</div>' +
+      '<div class="db-conn-stats">' +
+        (m.rtt ? '<span>RTT: ' + m.rtt + 'ms</span>' : '') +
+        '<span>Received: ' + rxLabel + '</span>' +
+        '<span>Duration: ' + duration + '</span>' +
+      '</div>' +
     '</div>';
   }).join('');
 }

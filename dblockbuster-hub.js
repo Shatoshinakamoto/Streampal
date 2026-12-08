@@ -511,6 +511,50 @@
       };
     }
 
+    /** Discovers nodes of a given role from all connected gateways via REST API. */
+    async discoverNodes(role, limit = 10) {
+      const results = [];
+      for (const [url] of this.gateways) {
+        const httpBase = url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+        try {
+          const r = await withTimeout(
+            fetch(`${httpBase}/api/v1/nodes/discover?role=${encodeURIComponent(role)}&limit=${limit}`, { mode: 'cors' }),
+            5000, `discover ${role} nodes`
+          );
+          if (r.ok) {
+            const data = await r.json();
+            const nodes = Array.isArray(data) ? data : (data.nodes || []);
+            nodes.forEach(n => { if (!results.some(x => x.nodeId === n.nodeId)) results.push(n); });
+          }
+        } catch (_) {}
+      }
+      return results;
+    }
+
+    /** Finds providers that have a specific content key via gateway REST API. */
+    async findProvidersForContent(contentKey) {
+      const providers = [];
+      for (const [url] of this.gateways) {
+        const httpBase = url.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+        try {
+          const r = await withTimeout(
+            fetch(`${httpBase}/api/v1/content/search?q=${encodeURIComponent(contentKey)}`, { mode: 'cors' }),
+            5000, 'content search'
+          );
+          if (r.ok) {
+            const data = await r.json();
+            const items = Array.isArray(data) ? data : (data.results || data.content || []);
+            items.forEach(item => {
+              if (item.provider && !providers.some(p => p.peerId === item.provider.peerId)) {
+                providers.push({ peerId: item.provider.peerId, meta: item.provider.meta || {}, gateway: url, item });
+              }
+            });
+          }
+        } catch (_) {}
+      }
+      return providers;
+    }
+
     /** Asks every provider what it has; returns the ones offering the title. */
     async find(contentKey) {
       const matches = await Promise.all((await this.providers(contentKey)).map(async provider => {
