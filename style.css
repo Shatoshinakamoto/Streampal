@@ -2780,6 +2780,32 @@ body.has-mini-player { padding-bottom: 230px; }
 
 /* Provider Directory */
 .db-provider-directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+/* Provider Trust Scores */
+.db-trust-scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.db-trust-card { background: rgba(255,255,255,.06); border-radius: 10px; padding: 14px; border-left: 3px solid #64748b; }
+.db-trust-card.trust-high { border-left-color: #22c55e; }
+.db-trust-card.trust-medium { border-left-color: #f59e0b; }
+.db-trust-card.trust-low { border-left-color: #ef4444; }
+.db-trust-card.blocked { opacity: 0.5; }
+.db-trust-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.db-trust-id { font-size: .85rem; color: #a78bfa; font-weight: 600; }
+.db-trust-score { font-size: 1.2rem; font-weight: 700; }
+.trust-high .db-trust-score { color: #22c55e; }
+.trust-medium .db-trust-score { color: #f59e0b; }
+.trust-low .db-trust-score { color: #ef4444; }
+.db-trust-bar { height: 4px; background: rgba(255,255,255,.1); border-radius: 2px; margin-bottom: 8px; }
+.db-trust-fill { height: 100%; border-radius: 2px; transition: width .3s; }
+.trust-high .db-trust-fill { background: #22c55e; }
+.trust-medium .db-trust-fill { background: #f59e0b; }
+.trust-low .db-trust-fill { background: #ef4444; }
+.db-trust-stats { font-size: .75rem; color: #94a3b8; display: flex; gap: 10px; flex-wrap: wrap; }
+.trust-warn { color: #f59e0b; font-weight: 600; }
+.trust-legend { font-size: .75rem; display: inline-flex; gap: 6px; align-items: center; margin-left: 8px; }
+.trust-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.trust-dot.trust-high { background: #22c55e; }
+.trust-dot.trust-medium { background: #f59e0b; }
+.trust-dot.trust-low { background: #ef4444; }
+
 .db-prov-card { background: rgba(255,255,255,.06); border-radius: 10px; padding: 16px; }
 .db-prov-card .prov-id { font-weight: 600; color: #a78bfa; font-size: .85rem; word-break: break-all; margin-bottom: 6px; }
 .db-prov-card .prov-meta { font-size: .8rem; color: #94a3b8; }

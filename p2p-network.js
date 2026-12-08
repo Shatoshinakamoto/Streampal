@@ -141,10 +141,14 @@
       var blocked = typeof isProviderBlocked === 'function' && isProviderBlocked(id);
       var name = (r.provider.meta && r.provider.meta.name) || id.substring(0, 8);
       var rate = ratingScore(id);
-      return '<li class="p2p-pick' + (blocked ? ' blocked' : '') + '">' +
+      var trustScore = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(id) : 50;
+      var lowTrust = typeof ProviderReputation !== 'undefined' && ProviderReputation.isLowTrust(id);
+      return '<li class="p2p-pick' + (blocked ? ' blocked' : '') + (lowTrust ? ' low-trust' : '') + '">' +
         '<span class="p2p-pick-name">' + esc(name) + '</span>' +
         '<span class="p2p-pick-meta">' + esc(sizeLabel(r.item.size)) + (r.item.format ? ' ' + esc(r.item.format) : '') +
-        (rate > 0 ? ' · liked' : rate < 0 ? ' · disliked' : '') + (blocked ? ' · blocked' : '') + '</span>' +
+        ' · trust: ' + trustScore +
+        (rate > 0 ? ' · liked' : rate < 0 ? ' · disliked' : '') + (blocked ? ' · blocked' : '') +
+        (lowTrust ? ' · <span style="color:#f59e0b">low trust</span>' : '') + '</span>' +
         '<button class="p2p-action-btn" data-pick="' + i + '"' + (blocked ? ' disabled' : '') + '>Play</button></li>';
     }).join('');
     picker.innerHTML = '<div class="p2p-picker-head"><strong>' + current.results.length + ' provider' +
@@ -239,6 +243,7 @@
     } catch (err) {
       if (token !== current.token) return;
       status('Could not reach that provider: ' + err.message);
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'connection_failed');
       renderPicker();
       return;
     }
@@ -254,6 +259,7 @@
         if (token !== current.token) return;
         if (session.pc.connectionState === 'failed' || session.pc.connectionState === 'disconnected') {
           status('Connection lost, trying another provider...');
+          if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'connection_lost');
           failover(peerId);
         }
       };
@@ -286,6 +292,7 @@
       $('p2p-info') && $('p2p-info').classList.remove('hidden');
       $('p2p-provider-actions') && $('p2p-provider-actions').classList.remove('hidden');
       addChangeButton();
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordSuccess(peerId, 80);
       peerConnections[peerId] = session;
       connectionMetrics[peerId] = {
         connectionType: 'direct',
@@ -315,6 +322,7 @@
     } catch (err) {
       if (token !== current.token) return;
       status('Playback failed: ' + err.message);
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'playback_failed');
       renderPicker();
     }
   }
@@ -366,7 +374,12 @@
     if (token !== current.token) return;
     current.results = results.filter(function (r) { return r.item.key === current.key; });
     if (!current.results.length) { status('No provider on the network has this title right now'); return; }
-    current.results.sort(function (a, b) { return ratingScore(b.provider.peerId) - ratingScore(a.provider.peerId); });
+    current.results.sort(function (a, b) {
+      var sa = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(a.provider.peerId) : 50;
+      var sb = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(b.provider.peerId) : 50;
+      if (sa !== sb) return sb - sa;
+      return ratingScore(b.provider.peerId) - ratingScore(a.provider.peerId);
+    });
     var usable = current.results.filter(function (r) { return !(typeof isProviderBlocked === 'function' && isProviderBlocked(r.provider.peerId)); });
     if (!usable.length) { status('Every provider with this title is blocked'); renderPicker(); return; }
     var autopick = localStorage.getItem(AUTOPICK_KEY) !== 'false';

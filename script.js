@@ -3420,6 +3420,7 @@ function fetchNodeRoles() {
     var filter = document.getElementById('db-catalog-search');
     renderCatalog(content, filter ? filter.value : '');
     renderActiveConnections();
+    renderTrustScores();
   });
 }
 
@@ -3523,6 +3524,169 @@ function renderActiveConnections() {
         (m.rtt ? '<span>RTT: ' + m.rtt + 'ms</span>' : '') +
         '<span>Received: ' + rxLabel + '</span>' +
         '<span>Duration: ' + duration + '</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// ===== PROVIDER REPUTATION =====
+
+var ProviderReputation = (function() {
+  var STORAGE_KEY = 'streampal-provider-reputation';
+  var DECAY_DAYS = 30;
+
+  function loadData() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveData(data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function ensurePeer(data, peerId) {
+    if (!data[peerId]) {
+      data[peerId] = { successes: [], failures: [], qualityScores: [] };
+    }
+    return data[peerId];
+  }
+
+  function decayWeight(timestamp) {
+    var ageMs = Date.now() - timestamp;
+    var ageDays = ageMs / 86400000;
+    if (ageDays <= 1) return 1.0;
+    if (ageDays > DECAY_DAYS) return 0.1;
+    return 1.0 - (0.9 * (ageDays / DECAY_DAYS));
+  }
+
+  function trimOldRecords(records, maxAge) {
+    var cutoff = Date.now() - (maxAge || DECAY_DAYS * 2) * 86400000;
+    return records.filter(function(r) { return (r.ts || r) > cutoff; });
+  }
+
+  function recordSuccess(peerId, quality) {
+    var data = loadData();
+    var peer = ensurePeer(data, peerId);
+    peer.successes.push({ ts: Date.now() });
+    if (typeof quality === 'number') peer.qualityScores.push({ ts: Date.now(), score: Math.min(100, Math.max(0, quality)) });
+    peer.successes = trimOldRecords(peer.successes);
+    peer.qualityScores = trimOldRecords(peer.qualityScores);
+    saveData(data);
+  }
+
+  function recordFailure(peerId, reason) {
+    var data = loadData();
+    var peer = ensurePeer(data, peerId);
+    peer.failures.push({ ts: Date.now(), reason: reason || 'unknown' });
+    peer.failures = trimOldRecords(peer.failures);
+    saveData(data);
+  }
+
+  function getScore(peerId) {
+    var data = loadData();
+    var peer = data[peerId];
+    if (!peer) return 50;
+
+    var totalSuccessWeight = 0;
+    var totalFailWeight = 0;
+    (peer.successes || []).forEach(function(r) { totalSuccessWeight += decayWeight(r.ts || r); });
+    (peer.failures || []).forEach(function(r) { totalFailWeight += decayWeight(r.ts || r); });
+
+    var totalWeight = totalSuccessWeight + totalFailWeight;
+    if (totalWeight === 0) return 50;
+
+    var successRatio = totalSuccessWeight / totalWeight;
+    var successScore = successRatio * 100;
+
+    var dayBuckets = {};
+    (peer.successes || []).forEach(function(r) {
+      var day = Math.floor((r.ts || r) / 86400000);
+      dayBuckets[day] = true;
+    });
+    var activeDays = Object.keys(dayBuckets).length;
+    var uptimeScore = Math.min(100, activeDays * 10);
+
+    var qualityEntries = peer.qualityScores || [];
+    var qualityScore = 50;
+    if (qualityEntries.length > 0) {
+      var totalQ = 0;
+      var totalQW = 0;
+      qualityEntries.forEach(function(q) {
+        var w = decayWeight(q.ts);
+        totalQ += q.score * w;
+        totalQW += w;
+      });
+      qualityScore = totalQW > 0 ? totalQ / totalQW : 50;
+    }
+
+    return Math.round(successScore * 0.6 + uptimeScore * 0.2 + qualityScore * 0.2);
+  }
+
+  function getTopProviders(limit) {
+    var data = loadData();
+    var peers = Object.keys(data).map(function(peerId) {
+      var score = getScore(peerId);
+      var peer = data[peerId];
+      var total = (peer.successes || []).length + (peer.failures || []).length;
+      var successRate = total > 0 ? Math.round(((peer.successes || []).length / total) * 100) : 0;
+      return { peerId: peerId, score: score, total: total, successRate: successRate };
+    });
+    peers.sort(function(a, b) { return b.score - a.score; });
+    return peers.slice(0, limit || 20);
+  }
+
+  function isLowTrust(peerId) {
+    return getScore(peerId) < 30;
+  }
+
+  function getAllScores() {
+    var data = loadData();
+    var result = {};
+    Object.keys(data).forEach(function(peerId) {
+      result[peerId] = getScore(peerId);
+    });
+    return result;
+  }
+
+  function reset() {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+
+  return {
+    recordSuccess: recordSuccess,
+    recordFailure: recordFailure,
+    getScore: getScore,
+    getTopProviders: getTopProviders,
+    isLowTrust: isLowTrust,
+    getAllScores: getAllScores,
+    reset: reset,
+    _loadData: loadData,
+    _decayWeight: decayWeight
+  };
+})();
+
+function renderTrustScores() {
+  var el = document.getElementById('db-trust-scores');
+  if (!el) return;
+  var providers = ProviderReputation.getTopProviders(20);
+  if (!providers.length) {
+    el.innerHTML = '<div class="rp-empty">No provider reputation data yet. Watch content to build trust scores.</div>';
+    return;
+  }
+  el.innerHTML = providers.map(function(p) {
+    var shortId = p.peerId.length > 12 ? p.peerId.substring(0, 12) + '...' : p.peerId;
+    var colorClass = p.score > 70 ? 'trust-high' : p.score >= 40 ? 'trust-medium' : 'trust-low';
+    var blocked = typeof isProviderBlocked === 'function' && isProviderBlocked(p.peerId);
+    var lowTrust = p.score < 30;
+    return '<div class="db-trust-card ' + colorClass + (blocked ? ' blocked' : '') + '">' +
+      '<div class="db-trust-header">' +
+        '<span class="db-trust-id" title="' + escapeHtml(p.peerId) + '">' + escapeHtml(shortId) + '</span>' +
+        '<span class="db-trust-score">' + p.score + '</span>' +
+      '</div>' +
+      '<div class="db-trust-bar"><div class="db-trust-fill" style="width:' + p.score + '%"></div></div>' +
+      '<div class="db-trust-stats">' +
+        '<span>' + p.total + ' interactions</span>' +
+        '<span>' + p.successRate + '% success</span>' +
+        (blocked ? '<span class="rp-blocked">blocked</span>' : '') +
+        (lowTrust && !blocked ? '<span class="trust-warn">low trust</span>' : '') +
       '</div>' +
     '</div>';
   }).join('');
