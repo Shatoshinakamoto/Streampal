@@ -10,7 +10,7 @@
   <meta name="referrer" content="origin">
   <link rel="icon" type="image/x-icon" href="assets/logos/TabLogo.png">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://storage.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://image.tmdb.org https://raw.githubusercontent.com; media-src 'self' blob: https:; connect-src 'self' https: wss: ws:; frame-src https://vidsrc.sh https://www.viduki.net https://autoembed.me https://cinesrc.st https://embedwave.cc https://vidcore.org https://www.youtube.com; upgrade-insecure-requests;">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -327,6 +327,18 @@
         </div>
       </div>
       <div id="watch-party-panel" class="watch-party-panel"></div>
+      <div id="wp-chat-container" class="wp-chat-container hidden">
+        <div class="wp-chat-header">
+          <span class="wp-chat-title">Party Chat</span>
+          <span id="wp-chat-peers" class="wp-chat-peers">0 watching</span>
+          <button id="wp-chat-toggle" class="wp-chat-toggle" title="Minimize chat">&#x25BC;</button>
+        </div>
+        <div id="wp-chat-messages" class="wp-chat-messages"></div>
+        <div class="wp-chat-input-row">
+          <input type="text" id="wp-chat-input" class="wp-chat-input" placeholder="Say something..." maxlength="300" autocomplete="off">
+          <button id="wp-chat-send" class="btn-play wp-chat-send">Send</button>
+        </div>
+      </div>
       <div id="watch-share-bar">
         <button id="watch-share-btn" class="btn-outline">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -513,6 +525,58 @@
           <button type="submit" class="btn-play">Add gateway</button>
         </form>
         <p id="db-gateway-msg" class="db-hint" role="status"></p>
+      </div>
+
+      <div class="db-section">
+        <h2>Live Network Status</h2>
+        <p class="db-hint">Real-time stats from the gateway. Refreshes every 15 seconds while this page is open.</p>
+        <div id="db-live-status" class="db-live-status">
+          <div class="db-live-grid">
+            <div class="db-live-card">
+              <span class="db-live-label">Gateway</span>
+              <span class="db-live-value" id="ls-gateway-state">
+                <span class="ls-dot offline"></span> Checking...
+              </span>
+            </div>
+            <div class="db-live-card">
+              <span class="db-live-label">Uptime</span>
+              <span class="db-live-value" id="ls-uptime">&mdash;</span>
+            </div>
+            <div class="db-live-card">
+              <span class="db-live-label">Connected Nodes</span>
+              <span class="db-live-value" id="ls-nodes">&mdash;</span>
+            </div>
+            <div class="db-live-card">
+              <span class="db-live-label">Active Streams</span>
+              <span class="db-live-value" id="ls-streams">&mdash;</span>
+            </div>
+            <div class="db-live-card">
+              <span class="db-live-label">Providers</span>
+              <span class="db-live-value" id="ls-providers">&mdash;</span>
+            </div>
+            <div class="db-live-card">
+              <span class="db-live-label">Viewers</span>
+              <span class="db-live-value" id="ls-viewers">&mdash;</span>
+            </div>
+          </div>
+          <div class="db-live-row">
+            <div class="db-live-card wide">
+              <span class="db-live-label">Security</span>
+              <div class="db-live-security">
+                <span id="ls-security-status">
+                  <span class="ls-dot offline"></span> Unknown
+                </span>
+                <span id="ls-audit-entries" class="ls-secondary">&mdash;</span>
+              </div>
+            </div>
+            <div class="db-live-card wide">
+              <span class="db-live-label">Connection Log</span>
+              <div id="ls-connection-log" class="ls-connection-log">
+                <span class="ls-secondary">No events yet</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="db-section">

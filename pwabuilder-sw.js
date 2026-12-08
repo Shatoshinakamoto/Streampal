@@ -1,6 +1,6 @@
 // This is the service worker with the combined offline experience (Offline page + Offline copy of pages)
 
-const CACHE = "pwabuilder-offline-page";
+const CACHE = "streampal-v1";
 
 // DBlockbuster: play peer-to-peer files with range requests. The page registers a stream
 // (size + a MessagePort); the <video> then asks /__dbb/<id>.mp4 for byte ranges, which are
@@ -64,6 +64,17 @@ self.addEventListener('fetch', (event) => {
 try { importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js'); } catch (e) { /* offline caching disabled */ }
 
 const offlineFallbackPage = "index.html";
+const PRECACHE_ASSETS = [
+  offlineFallbackPage,
+  "style.css",
+  "script.js",
+  "extras.js",
+  "p2p-network.js",
+  "dblockbuster-hub.js",
+  "manifest.json",
+  "assets/logos/StreamPalLogo.png",
+  "assets/logos/TabLogo.png"
+];
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
@@ -74,8 +85,16 @@ self.addEventListener("message", (event) => {
 self.addEventListener('install', async (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.add(offlineFallbackPage))
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .catch(() => {})
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
   );
 });
 

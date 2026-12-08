@@ -101,6 +101,7 @@ function navigate(page, data) {
 
   // Leaving the Watch page does NOT stop anything: the player lives in #player-host and
   // simply becomes a floating mini player (see syncPlayerHost).
+  if (currentPage === 'dblockbuster' && page !== 'dblockbuster') stopLiveStatus();
   currentPage = page;
   window.scrollTo(0, 0);
   var sameWatch = page === 'watch' && isSameWatch(data);
@@ -1576,6 +1577,8 @@ function createWatchParty() {
   }));
 
   updateWatchPartyUI();
+  showWPChat();
+  appendWPSystemMessage('Party created! Code: ' + watchParty.roomId);
   showToast('Watch party created! Code: ' + watchParty.roomId);
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1618,6 +1621,7 @@ function leaveWatchParty() {
   watchParty.isHost = false;
   watchParty.peers = 0;
   updateWatchPartyUI();
+  hideWPChat();
   showToast('Left watch party');
 }
 
@@ -1650,11 +1654,24 @@ function handleWatchPartyMessage(msg) {
   if (msg.type === 'watch-party-peers') {
     watchParty.peers = msg.count || 0;
     updateWatchPartyUI();
+    var peersEl = document.getElementById('wp-chat-peers');
+    if (peersEl) peersEl.textContent = (watchParty.peers + 1) + ' watching';
   }
   if (msg.type === 'watch-party-joined') {
     watchParty.active = true;
     updateWatchPartyUI();
+    showWPChat();
+    appendWPSystemMessage('Joined party ' + watchParty.roomId);
     showToast('Joined party ' + watchParty.roomId);
+  }
+  if (msg.type === 'watch-party-chat') {
+    appendWPChatMessage(msg.nickname || 'Anonymous', msg.message || '');
+  }
+  if (msg.type === 'watch-party-user-joined') {
+    appendWPSystemMessage((msg.nickname || 'Someone') + ' joined the party');
+  }
+  if (msg.type === 'watch-party-user-left') {
+    appendWPSystemMessage((msg.nickname || 'Someone') + ' left the party');
   }
 }
 
@@ -2480,6 +2497,287 @@ function fallbackCopy(text) {
   showToast('Link copied to clipboard!');
 }
 
+// ===== LIVE NETWORK STATUS =====
+
+var _liveStatusTimer = null;
+var _liveStatusLog = [];
+
+function startLiveStatus() {
+  stopLiveStatus();
+  fetchLiveStatus();
+  _liveStatusTimer = setInterval(fetchLiveStatus, 15000);
+}
+
+function stopLiveStatus() {
+  if (_liveStatusTimer) {
+    clearInterval(_liveStatusTimer);
+    _liveStatusTimer = null;
+  }
+}
+
+function fetchLiveStatus() {
+  var apiBase = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  var httpBase = apiBase.replace('/api/v1', '');
+
+  fetch(httpBase + '/api/status', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      renderLiveStatus(data, true);
+      addConnectionLogEntry('Gateway polled: ' + (data.providers || 0) + ' providers, ' + (data.viewers || data.clients || 0) + ' viewers');
+    })
+    .catch(function() {
+      renderLiveStatus(null, false);
+    });
+
+  fetch(apiBase + '/security', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      renderSecurityStatus(data);
+    })
+    .catch(function() {
+      renderSecurityStatus(null);
+    });
+}
+
+function renderLiveStatus(data, online) {
+  var gwEl = document.getElementById('ls-gateway-state');
+  var uptimeEl = document.getElementById('ls-uptime');
+  var nodesEl = document.getElementById('ls-nodes');
+  var streamsEl = document.getElementById('ls-streams');
+  var providersEl = document.getElementById('ls-providers');
+  var viewersEl = document.getElementById('ls-viewers');
+
+  if (!gwEl) return;
+
+  if (!online || !data) {
+    gwEl.innerHTML = '<span class="ls-dot offline"></span> Offline';
+    uptimeEl.textContent = '—';
+    nodesEl.textContent = '—';
+    streamsEl.textContent = '—';
+    providersEl.textContent = '—';
+    viewersEl.textContent = '—';
+    return;
+  }
+
+  gwEl.innerHTML = '<span class="ls-dot online"></span> Online';
+  uptimeEl.textContent = data.uptime ? formatUptime(data.uptime) : '—';
+  nodesEl.textContent = (data.nodes || data.providers || 0) + (data.relays ? ' + ' + data.relays + ' relays' : '');
+  streamsEl.textContent = data.activeStreams || data.streams || 0;
+  providersEl.textContent = data.providers || data.nodes || 0;
+  viewersEl.textContent = data.viewers || data.clients || 0;
+}
+
+function renderSecurityStatus(data) {
+  var statusEl = document.getElementById('ls-security-status');
+  var entriesEl = document.getElementById('ls-audit-entries');
+  if (!statusEl) return;
+
+  if (!data) {
+    statusEl.innerHTML = '<span class="ls-dot offline"></span> Unavailable';
+    entriesEl.textContent = '';
+    return;
+  }
+
+  if (data.package) {
+    statusEl.innerHTML = '<span class="ls-dot online"></span> Active';
+  } else {
+    statusEl.innerHTML = '<span class="ls-dot degraded"></span> Not installed';
+  }
+  entriesEl.textContent = data.auditEntries != null ? data.auditEntries + ' audit entries' : '';
+}
+
+function addConnectionLogEntry(text) {
+  _liveStatusLog.push({ time: new Date(), text: text });
+  if (_liveStatusLog.length > 20) _liveStatusLog.shift();
+
+  var logEl = document.getElementById('ls-connection-log');
+  if (!logEl) return;
+
+  logEl.innerHTML = _liveStatusLog.slice(-5).map(function(entry) {
+    var t = entry.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return '<div>' + t + ' — ' + escapeHtml(entry.text) + '</div>';
+  }).join('');
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function formatUptime(seconds) {
+  if (typeof seconds !== 'number') return '—';
+  var d = Math.floor(seconds / 86400);
+  var h = Math.floor((seconds % 86400) / 3600);
+  var m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return d + 'd ' + h + 'h';
+  if (h > 0) return h + 'h ' + m + 'm';
+  return m + 'm';
+}
+
+// ===== GATEWAY LIST MANAGEMENT =====
+
+function getStoredGateways() {
+  try { return JSON.parse(localStorage.getItem('streampal-gateways') || '[]'); } catch (e) { return []; }
+}
+
+function saveGateways(list) {
+  localStorage.setItem('streampal-gateways', JSON.stringify(list));
+}
+
+function initGatewayList() {
+  renderGatewayList();
+
+  var form = document.getElementById('db-gateway-form');
+  if (form && !form._bound) {
+    form._bound = true;
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var input = document.getElementById('db-gateway-input');
+      var msg = document.getElementById('db-gateway-msg');
+      if (!input) return;
+      var url = input.value.trim();
+      if (!url) return;
+
+      if (!/^wss?:\/\/.+/.test(url)) {
+        if (msg) msg.textContent = 'Must start with wss:// or ws://';
+        return;
+      }
+
+      var list = getStoredGateways();
+      if (list.indexOf(url) >= 0) {
+        if (msg) msg.textContent = 'Gateway already added';
+        return;
+      }
+
+      list.push(url);
+      saveGateways(list);
+      input.value = '';
+      if (msg) msg.textContent = 'Gateway added';
+      setTimeout(function() { if (msg) msg.textContent = ''; }, 2000);
+      renderGatewayList();
+    });
+  }
+}
+
+function renderGatewayList() {
+  var container = document.getElementById('db-gateway-list');
+  if (!container) return;
+
+  var defaults = [DBLOCKBUSTER_CONFIG.gatewayUrl];
+  var stored = getStoredGateways();
+  var all = defaults.concat(stored.filter(function(g) { return defaults.indexOf(g) < 0; }));
+
+  container.innerHTML = all.map(function(url, i) {
+    var isDefault = i < defaults.length;
+    return '<li class="db-gw-item">' +
+      '<span class="db-gw-url">' + escapeHtml(url) + '</span>' +
+      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + escapeHtml(url) + '">Remove</button>') +
+    '</li>';
+  }).join('');
+
+  container.querySelectorAll('.db-gw-remove').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var url = this.dataset.url;
+      var list = getStoredGateways().filter(function(g) { return g !== url; });
+      saveGateways(list);
+      renderGatewayList();
+    });
+  });
+}
+
+// ===== WATCH PARTY CHAT =====
+
+var _wpChatNickname = null;
+
+function getWPNickname() {
+  if (!_wpChatNickname) {
+    _wpChatNickname = localStorage.getItem('streampal-wp-nick') || ('Viewer' + Math.floor(Math.random() * 9000 + 1000));
+    localStorage.setItem('streampal-wp-nick', _wpChatNickname);
+  }
+  return _wpChatNickname;
+}
+
+function initWPChat() {
+  var chatContainer = document.getElementById('wp-chat-container');
+  if (!chatContainer) return;
+
+  var sendBtn = document.getElementById('wp-chat-send');
+  var chatInput = document.getElementById('wp-chat-input');
+  var toggleBtn = document.getElementById('wp-chat-toggle');
+
+  if (sendBtn && !sendBtn._wpBound) {
+    sendBtn._wpBound = true;
+    sendBtn.addEventListener('click', sendWPChat);
+  }
+  if (chatInput && !chatInput._wpBound) {
+    chatInput._wpBound = true;
+    chatInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendWPChat();
+      }
+    });
+  }
+  if (toggleBtn && !toggleBtn._wpBound) {
+    toggleBtn._wpBound = true;
+    toggleBtn.addEventListener('click', function() {
+      chatContainer.classList.toggle('minimized');
+      toggleBtn.textContent = chatContainer.classList.contains('minimized') ? '▲' : '▼';
+    });
+  }
+}
+
+function sendWPChat() {
+  var chatInput = document.getElementById('wp-chat-input');
+  if (!chatInput) return;
+  var text = chatInput.value.trim();
+  if (!text || !watchParty.active) return;
+  if (!dblockbusterState.ws || dblockbusterState.ws.readyState !== WebSocket.OPEN) return;
+
+  dblockbusterState.ws.send(JSON.stringify({
+    type: 'watch-party-chat',
+    roomId: watchParty.roomId,
+    nickname: getWPNickname(),
+    message: text
+  }));
+
+  appendWPChatMessage(getWPNickname(), text);
+  chatInput.value = '';
+}
+
+function appendWPChatMessage(name, text) {
+  var msgs = document.getElementById('wp-chat-messages');
+  if (!msgs) return;
+  var div = document.createElement('div');
+  div.className = 'wp-chat-msg';
+  div.innerHTML = '<span class="wp-msg-name">' + escapeHtml(name) + '</span>' + escapeHtml(text);
+  msgs.appendChild(div);
+  if (msgs.children.length > 200) msgs.removeChild(msgs.firstChild);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendWPSystemMessage(text) {
+  var msgs = document.getElementById('wp-chat-messages');
+  if (!msgs) return;
+  var div = document.createElement('div');
+  div.className = 'wp-chat-msg wp-system';
+  div.textContent = text;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function showWPChat() {
+  var el = document.getElementById('wp-chat-container');
+  if (el) {
+    el.classList.remove('hidden');
+    el.classList.remove('minimized');
+  }
+  initWPChat();
+}
+
+function hideWPChat() {
+  var el = document.getElementById('wp-chat-container');
+  if (el) el.classList.add('hidden');
+  var msgs = document.getElementById('wp-chat-messages');
+  if (msgs) msgs.innerHTML = '';
+}
+
 // ===== DBLOCKBUSTER P2P =====
 
 function initDBlockbuster() {
@@ -2495,6 +2793,8 @@ function initDBlockbuster() {
     });
   }
   updateDbUI();
+  startLiveStatus();
+  initGatewayList();
 }
 
 function dblockbusterConnect() {
