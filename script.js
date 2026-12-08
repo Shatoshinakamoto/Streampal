@@ -2804,9 +2804,12 @@ function renderGatewayList() {
 
   container.innerHTML = all.map(function(url, i) {
     var isDefault = i < defaults.length;
+    var safeUrl = escapeHtml(url);
     return '<li class="db-gw-item">' +
-      '<span class="db-gw-url">' + escapeHtml(url) + '</span>' +
-      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + escapeHtml(url) + '">Remove</button>') +
+      '<span class="db-gw-status-dot" id="gw-dot-' + i + '"><span class="ls-dot offline"></span></span>' +
+      '<span class="db-gw-url">' + safeUrl + '</span>' +
+      '<span class="db-gw-info" id="gw-info-' + i + '"></span>' +
+      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + safeUrl + '">Remove</button>') +
     '</li>';
   }).join('');
 
@@ -2816,6 +2819,191 @@ function renderGatewayList() {
       var list = getStoredGateways().filter(function(g) { return g !== url; });
       saveGateways(list);
       renderGatewayList();
+    });
+  });
+
+  all.forEach(function(url, i) { probeGateway(url, i); });
+}
+
+function probeGateway(wsUrl, index) {
+  var httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+  fetch(httpBase + '/api/status', { mode: 'cors', signal: AbortSignal.timeout(5000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var dotEl = document.getElementById('gw-dot-' + index);
+      var infoEl = document.getElementById('gw-info-' + index);
+      if (dotEl) dotEl.innerHTML = '<span class="ls-dot online"></span>';
+      if (infoEl) infoEl.textContent = (data.providers || 0) + ' providers, ' + (data.viewers || data.clients || 0) + ' viewers';
+    })
+    .catch(function() {
+      var dotEl = document.getElementById('gw-dot-' + index);
+      var infoEl = document.getElementById('gw-info-' + index);
+      if (dotEl) dotEl.innerHTML = '<span class="ls-dot offline"></span>';
+      if (infoEl) infoEl.textContent = 'unreachable';
+    });
+}
+
+// ===== NODE ROLE DISTRIBUTION =====
+
+var _lastNodeData = [];
+var _lastProviderData = [];
+var _lastCatalogData = [];
+
+function fetchNodeRoles() {
+  var apiBase = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  var httpBase = apiBase.replace('/api/v1', '');
+
+  fetch(httpBase + '/api/v1/nodes', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var nodes = Array.isArray(data) ? data : (data.nodes || []);
+      _lastNodeData = nodes;
+      renderNodeRoles(nodes);
+    })
+    .catch(function() {});
+
+  fetch(httpBase + '/api/v1/providers', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var providers = Array.isArray(data) ? data : (data.providers || []);
+      _lastProviderData = providers;
+      renderProviderDirectory(providers);
+    })
+    .catch(function() {});
+
+  fetch(httpBase + '/api/v1/content', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var content = Array.isArray(data) ? data : (data.content || data.catalog || []);
+      _lastCatalogData = content;
+      renderCatalog(content);
+    })
+    .catch(function() {});
+}
+
+function renderNodeRoles(nodes) {
+  var counts = { gateway: 0, provider: 0, stun: 0, turn: 0, relay: 0 };
+  nodes.forEach(function(n) {
+    var kind = (n.kind || n.role || n.type || '').toLowerCase();
+    if (kind === 'gateway' || kind === 'signaling') counts.gateway++;
+    else if (kind === 'stun') counts.stun++;
+    else if (kind === 'turn') counts.turn++;
+    else if (kind === 'relay') counts.relay++;
+    else counts.provider++;
+  });
+
+  var el = function(id) { return document.getElementById(id); };
+  var gwEl = el('db-role-gateway');
+  var provEl = el('db-role-provider');
+  var stunEl = el('db-role-stun');
+  var turnEl = el('db-role-turn');
+  var relayEl = el('db-role-relay');
+  if (gwEl) gwEl.textContent = counts.gateway;
+  if (provEl) provEl.textContent = counts.provider;
+  if (stunEl) stunEl.textContent = counts.stun;
+  if (turnEl) turnEl.textContent = counts.turn;
+  if (relayEl) relayEl.textContent = counts.relay;
+
+  var barsEl = el('db-role-bars');
+  if (!barsEl) return;
+  var total = counts.gateway + counts.provider + counts.stun + counts.turn + counts.relay;
+  if (total === 0) {
+    barsEl.innerHTML = '<div class="db-role-empty">No nodes detected</div>';
+    return;
+  }
+  var colors = { gateway: '#7c3aed', provider: '#3fb950', stun: '#58a6ff', turn: '#f0883e', relay: '#8b949e' };
+  barsEl.innerHTML = Object.keys(counts).map(function(role) {
+    var pct = Math.round((counts[role] / total) * 100);
+    if (pct === 0) return '';
+    return '<div class="db-role-bar-segment" style="width:' + pct + '%;background:' + colors[role] + '" title="' + role + ': ' + counts[role] + ' (' + pct + '%)"></div>';
+  }).join('');
+}
+
+// ===== PROVIDER DIRECTORY =====
+
+function renderProviderDirectory(providers) {
+  var container = document.getElementById('db-provider-directory');
+  if (!container) return;
+
+  if (!providers || providers.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No providers online</div>';
+    return;
+  }
+
+  container.innerHTML = providers.slice(0, 50).map(function(p) {
+    var id = p.peerId || p.id || p.username || 'unknown';
+    var shortId = id.length > 12 ? id.substring(0, 12) + '...' : id;
+    var caps = Array.isArray(p.capabilities) ? p.capabilities.join(', ') : '';
+    var domain = p.domain || '';
+    var contentCount = p.contentCount || p.content_count || '';
+    var blocked = isProviderBlocked(id) ? ' <span class="rp-blocked">blocked</span>' : '';
+
+    return '<div class="db-prov-card">' +
+      '<div class="db-prov-header">' +
+        '<span class="db-prov-id" title="' + escapeHtml(id) + '">' + escapeHtml(shortId) + '</span>' +
+        blocked +
+        (domain ? '<span class="db-prov-domain">' + escapeHtml(domain) + '</span>' : '') +
+      '</div>' +
+      (contentCount ? '<div class="db-prov-stat">' + contentCount + ' titles</div>' : '') +
+      (caps ? '<div class="db-prov-caps">' + escapeHtml(caps) + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
+// ===== CONTENT CATALOG =====
+
+function renderCatalog(content, filter) {
+  var container = document.getElementById('db-catalog-grid');
+  if (!container) return;
+
+  if (!content || content.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No content registered on the network</div>';
+    return;
+  }
+
+  var items = content;
+  if (filter) {
+    var q = filter.toLowerCase();
+    items = content.filter(function(c) {
+      var name = (c.name || c.title || c.Name || '').toLowerCase();
+      var id = String(c.id || c.Id || c.tmdbId || '');
+      return name.indexOf(q) >= 0 || id.indexOf(q) >= 0;
+    });
+  }
+
+  if (items.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No matches found</div>';
+    return;
+  }
+
+  container.innerHTML = items.slice(0, 100).map(function(c) {
+    var name = c.name || c.Name || c.title || 'Unknown';
+    var type = (c.type || c.Type || 'movie').toLowerCase();
+    var id = c.id || c.Id || c.tmdbId || '';
+    var quality = c.quality || c.Quality || '';
+    var season = c.season || c.Season;
+    var episode = c.episode || c.Episode;
+    var badge = type === 'tv' ? 'TV' : 'Movie';
+    var extra = type === 'tv' && season ? ' S' + season + 'E' + episode : '';
+
+    return '<div class="db-cat-card" data-id="' + escapeHtml(String(id)) + '" data-type="' + escapeHtml(type) + '">' +
+      '<div class="db-cat-badge ' + (type === 'tv' ? 'db-cat-tv' : 'db-cat-movie') + '">' + badge + '</div>' +
+      '<div class="db-cat-title">' + escapeHtml(name) + extra + '</div>' +
+      '<div class="db-cat-meta">' +
+        'ID: ' + escapeHtml(String(id)) +
+        (quality ? ' &middot; ' + escapeHtml(quality) : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  container.querySelectorAll('.db-cat-card').forEach(function(card) {
+    card.addEventListener('click', function() {
+      var tmdbId = this.dataset.id;
+      var type = this.dataset.type;
+      if (tmdbId && window.showPage) {
+        window.showPage('watch');
+        if (window.fetchTMDB) window.fetchTMDB(tmdbId, type);
+      }
     });
   });
 }

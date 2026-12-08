@@ -589,11 +589,45 @@
       </div>
 
       <div class="db-section">
+        <h2>Node Role Distribution</h2>
+        <p class="db-hint">Breakdown of active node types across all connected gateways.</p>
+        <div id="db-node-roles" class="db-node-roles">
+          <div class="db-role-bars" id="db-role-bars"></div>
+          <div class="db-role-grid" id="db-role-grid">
+            <div class="db-role-card"><span class="db-role-icon" style="background:#7c3aed"></span><span class="db-role-name">Gateways</span><span class="db-role-count" id="db-role-gateway">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#3fb950"></span><span class="db-role-name">Providers</span><span class="db-role-count" id="db-role-provider">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#58a6ff"></span><span class="db-role-name">STUN</span><span class="db-role-count" id="db-role-stun">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#f0883e"></span><span class="db-role-name">TURN</span><span class="db-role-count" id="db-role-turn">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#8b949e"></span><span class="db-role-name">Relay</span><span class="db-role-count" id="db-role-relay">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Content Catalog</h2>
+        <p class="db-hint">Browse all content registered on the network. Data is fetched from the gateway API.</p>
+        <div class="p2p-search-bar">
+          <input type="text" id="db-catalog-search" class="p2p-search-input" placeholder="Filter catalog by title or ID..." autocomplete="off">
+        </div>
+        <div id="db-catalog-grid" class="db-catalog-grid">
+          <div class="rp-empty">Connect to a gateway to browse the catalog</div>
+        </div>
+      </div>
+
+      <div class="db-section">
         <h2>Search P2P Network</h2>
         <div class="p2p-search-bar">
           <input type="text" id="p2p-search-input" class="p2p-search-input" placeholder="Search for titles on the P2P network..." autocomplete="off">
         </div>
         <div id="p2p-search-results" class="p2p-search-results hidden"></div>
+      </div>
+
+      <div class="db-section">
+        <h2>Provider Directory</h2>
+        <p class="db-hint">Active providers on the network with their content and connection status.</p>
+        <div id="db-provider-directory" class="db-provider-directory">
+          <div class="rp-empty">Connect to a gateway to see providers</div>
+        </div>
       </div>
 
       <div class="db-section">
