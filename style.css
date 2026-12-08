@@ -2581,3 +2581,42 @@ body.has-mini-player { padding-bottom: 230px; }
 .db-gateway-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .db-gateway-form input { flex: 1; min-width: 200px; }
 .db-hint { font-size: .85rem; opacity: .75; }
+
+/* Node Role Distribution */
+.db-node-roles { margin-top: 12px; }
+.db-role-bars { display: flex; height: 28px; border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.06); margin-bottom: 16px; }
+.db-role-bar-segment { display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 600; color: #fff; min-width: 24px; transition: width .4s ease; }
+.db-role-bar-segment.gateway { background: #7c3aed; }
+.db-role-bar-segment.provider { background: #2563eb; }
+.db-role-bar-segment.stun { background: #059669; }
+.db-role-bar-segment.turn { background: #d97706; }
+.db-role-bar-segment.relay { background: #dc2626; }
+.db-role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.db-role-card { background: rgba(255,255,255,.06); border-radius: 10px; padding: 14px; text-align: center; }
+.db-role-card .role-count { font-size: 1.5rem; font-weight: 700; color: #e2e8f0; display: block; }
+.db-role-card .role-label { font-size: .8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; }
+
+/* Content Catalog */
+.db-catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+.db-cat-card { background: rgba(255,255,255,.06); border-radius: 10px; padding: 14px; cursor: pointer; transition: background .2s, transform .15s; }
+.db-cat-card:hover { background: rgba(124,58,237,.18); transform: translateY(-2px); }
+.db-cat-card .cat-title { font-weight: 600; color: #e2e8f0; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-cat-card .cat-meta { font-size: .8rem; color: #94a3b8; }
+.db-cat-badge { display: inline-block; font-size: .7rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; margin-right: 4px; }
+.db-cat-badge.movie { background: rgba(124,58,237,.3); color: #a78bfa; }
+.db-cat-badge.tv { background: rgba(37,99,235,.3); color: #60a5fa; }
+
+/* Provider Directory */
+.db-provider-directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.db-prov-card { background: rgba(255,255,255,.06); border-radius: 10px; padding: 16px; }
+.db-prov-card .prov-id { font-weight: 600; color: #a78bfa; font-size: .85rem; word-break: break-all; margin-bottom: 6px; }
+.db-prov-card .prov-meta { font-size: .8rem; color: #94a3b8; }
+.db-prov-card .prov-meta span { display: block; margin-bottom: 2px; }
+
+/* Gateway status dots */
+.db-gw-status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.db-gw-status-dot.online { background: #22c55e; }
+.db-gw-status-dot.offline { background: #ef4444; }
+.db-gw-status-dot.checking { background: #f59e0b; animation: pulse-dot 1s infinite; }
+@keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+.db-gw-info { font-size: .8rem; color: #94a3b8; margin-top: 2px; }

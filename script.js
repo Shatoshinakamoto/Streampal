@@ -2494,6 +2494,13 @@ function initDBlockbuster() {
       }
     });
   }
+  var catalogSearch = document.getElementById('db-catalog-search');
+  if (catalogSearch && !catalogSearch._dbBound) {
+    catalogSearch._dbBound = true;
+    catalogSearch.addEventListener('input', function() {
+      renderCatalog(_lastCatalogData, this.value);
+    });
+  }
   updateDbUI();
 }
 
@@ -2630,6 +2637,109 @@ function updateDbUI() {
   if (el) el.textContent = dblockbusterState.content;
   el = document.getElementById('db-viewers-count');
   if (el) el.textContent = dblockbusterState.viewers;
+  if (dblockbusterState.connected) {
+    fetchNodeRoles();
+  }
+}
+
+// ===== NODE ROLES, CATALOG & PROVIDER DIRECTORY =====
+
+var _lastCatalogData = [];
+
+function fetchNodeRoles() {
+  if (!dblockbusterState.connected) return;
+  var base = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  Promise.all([
+    fetch(base + '/nodes').then(function(r) { return r.ok ? r.json() : { nodes: [] }; }).catch(function() { return { nodes: [] }; }),
+    fetch(base + '/providers').then(function(r) { return r.ok ? r.json() : { providers: [] }; }).catch(function() { return { providers: [] }; }),
+    fetch(base + '/content').then(function(r) { return r.ok ? r.json() : { content: [] }; }).catch(function() { return { content: [] }; })
+  ]).then(function(results) {
+    var nodes = results[0].nodes || [];
+    var providers = results[1].providers || [];
+    var content = results[2].content || [];
+    renderNodeRoles(nodes);
+    renderProviderDirectory(providers);
+    _lastCatalogData = content;
+    var filter = document.getElementById('db-catalog-search');
+    renderCatalog(content, filter ? filter.value : '');
+  });
+}
+
+function renderNodeRoles(nodes) {
+  var counts = { gateway: 0, provider: 0, stun: 0, turn: 0, relay: 0 };
+  nodes.forEach(function(n) {
+    var kind = (n.kind || n.type || 'provider').toLowerCase();
+    if (counts.hasOwnProperty(kind)) counts[kind]++;
+    else counts.provider++;
+  });
+  var total = Object.values(counts).reduce(function(a, b) { return a + b; }, 0) || 1;
+  var barsEl = document.getElementById('db-role-bars');
+  var gridEl = document.getElementById('db-role-grid');
+  if (!barsEl || !gridEl) return;
+  var keys = ['gateway', 'provider', 'stun', 'turn', 'relay'];
+  var labels = { gateway: 'Gateways', provider: 'Providers', stun: 'STUN', turn: 'TURN', relay: 'Relay' };
+  var barHtml = '';
+  var gridHtml = '';
+  keys.forEach(function(k) {
+    var pct = Math.max((counts[k] / total) * 100, counts[k] > 0 ? 8 : 0);
+    if (counts[k] > 0) {
+      barHtml += '<div class="db-role-bar-segment ' + k + '" style="width:' + pct + '%">' + counts[k] + '</div>';
+    }
+    gridHtml += '<div class="db-role-card"><span class="role-count">' + counts[k] + '</span><span class="role-label">' + labels[k] + '</span></div>';
+  });
+  if (!barHtml) barHtml = '<div class="db-role-bar-segment provider" style="width:100%">0</div>';
+  barsEl.innerHTML = barHtml;
+  gridEl.innerHTML = gridHtml;
+}
+
+function renderProviderDirectory(providers) {
+  var el = document.getElementById('db-provider-directory');
+  if (!el) return;
+  if (!providers.length) {
+    el.innerHTML = '<p class="db-hint">No providers currently online.</p>';
+    return;
+  }
+  el.innerHTML = providers.map(function(p) {
+    var id = (p.peerId || p.id || 'unknown').substring(0, 12);
+    var domain = p.meta && p.meta.domain ? p.meta.domain : '';
+    var contentCount = p.contentCount || p.titles || 0;
+    return '<div class="db-prov-card">' +
+      '<div class="prov-id">' + escapeHtml(id) + '...</div>' +
+      '<div class="prov-meta">' +
+        (domain ? '<span>Domain: ' + escapeHtml(domain) + '</span>' : '') +
+        '<span>Content: ' + contentCount + ' titles</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderCatalog(content, filter) {
+  var el = document.getElementById('db-catalog-grid');
+  if (!el) return;
+  if (!content.length) {
+    el.innerHTML = '<p class="db-hint">No content available. Connect to the network to browse.</p>';
+    return;
+  }
+  var filtered = content;
+  if (filter) {
+    var lower = filter.toLowerCase();
+    filtered = content.filter(function(c) {
+      return (c.title || '').toLowerCase().indexOf(lower) >= 0;
+    });
+  }
+  if (!filtered.length) {
+    el.innerHTML = '<p class="db-hint">No titles match "' + escapeHtml(filter) + '".</p>';
+    return;
+  }
+  el.innerHTML = filtered.slice(0, 60).map(function(c) {
+    var type = (c.type || 'movie').toLowerCase();
+    var badge = '<span class="db-cat-badge ' + (type === 'tv' ? 'tv' : 'movie') + '">' + (type === 'tv' ? 'TV' : 'Movie') + '</span>';
+    var year = c.year ? ' (' + c.year + ')' : '';
+    return '<div class="db-cat-card" data-tmdb="' + (c.tmdbId || '') + '" data-type="' + type + '">' +
+      '<div class="cat-title">' + escapeHtml(c.title || 'Unknown') + '</div>' +
+      '<div class="cat-meta">' + badge + year + '</div>' +
+    '</div>';
+  }).join('');
 }
 
 // ===== HASH ROUTING =====
