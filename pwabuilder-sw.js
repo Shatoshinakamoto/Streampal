@@ -64,6 +64,17 @@ self.addEventListener('fetch', (event) => {
 try { importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js'); } catch (e) { /* offline caching disabled */ }
 
 const offlineFallbackPage = "index.html";
+const PRECACHE_ASSETS = [
+  offlineFallbackPage,
+  "style.css",
+  "script.js",
+  "extras.js",
+  "p2p-network.js",
+  "dblockbuster-hub.js",
+  "manifest.json",
+  "assets/logos/StreamPalLogo.png",
+  "assets/logos/TabLogo.png"
+];
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
@@ -74,7 +85,7 @@ self.addEventListener("message", (event) => {
 self.addEventListener('install', async (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.add(offlineFallbackPage))
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .catch(() => {})
   );
 });
