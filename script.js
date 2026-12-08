@@ -134,7 +134,7 @@ function navigate(page, data) {
   if (page === 'mylist') loadMyList();
   if (page === 'history') loadHistory();
   if (page === 'faq') initFaq();
-  if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); }
+  if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); fetchNodeRoles(); initCatalogSearch(); }
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch' && !sameWatch) loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp, data.resume);
   if (page === 'moderation' && window.renderModeration) window.renderModeration();
@@ -3005,6 +3005,14 @@ function renderCatalog(content, filter) {
         if (window.fetchTMDB) window.fetchTMDB(tmdbId, type);
       }
     });
+  });
+}
+
+function initCatalogSearch() {
+  var input = document.getElementById('db-catalog-search');
+  if (!input) return;
+  input.addEventListener('input', function() {
+    renderCatalog(_lastCatalogData, this.value.trim());
   });
 }
 
