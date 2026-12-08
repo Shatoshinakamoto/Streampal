@@ -2566,3 +2566,18 @@ body.has-mini-player { padding-bottom: 230px; }
   color: #a78bfa;
   font-weight: 600;
 }
+
+/* P2P provider picker and gateway list */
+.p2p-picker { position: absolute; inset: auto 12px 12px 12px; max-height: 60%; overflow: auto; background: rgba(10,10,20,.92); border-radius: 10px; padding: 12px; z-index: 5; }
+.p2p-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.p2p-autopick { font-size: .85rem; opacity: .85; }
+.p2p-pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.p2p-pick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.06); }
+.p2p-pick.blocked { opacity: .5; }
+.p2p-pick-name { font-weight: 600; }
+.p2p-pick-meta { flex: 1; font-size: .8rem; opacity: .75; }
+.db-gateway-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.db-gateway-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.06); word-break: break-all; }
+.db-gateway-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.db-gateway-form input { flex: 1; min-width: 200px; }
+.db-hint { font-size: .85rem; opacity: .75; }
