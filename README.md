@@ -31,8 +31,12 @@ StreamPal includes **DBlockbuster**, a decentralized peer-to-peer (P2P) movie an
 | Repository | Description |
 |---|---|
 | [dblockbuster-electron-app](https://github.com/shatoshinakamoto/dblockbuster-electron-app) | Public Electron desktop app for content providers |
-| [dblockbuster-old-private](https://github.com/shatoshinakamoto/dblockbuster-old-private) | Private admin/moderation dashboard |
-| [dblockbuster-security](https://github.com/shatoshinakamoto/dblockbuster-security) | Private shared security library (tamper detection, Merkle verification, WebRTC hardening, peer auth, content verification, threat detection) |
+| [dblockbuster-old-private](https://github.com/shatoshinakamoto/dblockbuster-old-private) | Private legacy WebSocket gateway, API, relay nodes and admin/moderation dashboard |
+| [dblockbuster-security](https://github.com/shatoshinakamoto/dblockbuster-security) | Private security library (`@dblockbuster/security`): tamper detection, Merkle verification, WebRTC/STUN/TURN hardening, content hashing, peer authentication, rate limiting, threat detection |
+
+### Direction: Decentralized Network
+
+The long-term plan is a fully decentralized network. Beyond the WebSocket gateway, DBlockbuster supports WebRTC with STUN/TURN (built-in public servers are used as fallback), so no hosted servers are required for the network to work. Users will also be able to act as STUN, TURN, WebRTC or gateway nodes to help support the network.
 
 ## Current Features
 
