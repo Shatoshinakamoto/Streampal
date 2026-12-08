@@ -25,15 +25,20 @@
   }
 
   // ===== fallback ICE servers =====
-  // Used when the network has not advertised working STUN/TURN nodes (or they are down).
-  var FALLBACK_STUN = [
-    'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302',
-    'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478', 'stun:stun.nextcloud.com:443',
-    'stun:stun.stunprotocol.org:3478'
-  ];
-  var FALLBACK_TURN = [
-    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
-  ];
+  // The built-in public list is shared with the Electron app (public-ice-servers.json, mirrored
+  // from DBlockbuster-Electron-App/lib/). It is used when the network has not advertised working
+  // STUN/TURN nodes, or they are down. There is no dependable free public TURN, so relays come
+  // from volunteers on the network.
+  var sharedIce = null;
+  function loadSharedIce() {
+    if (!sharedIce) {
+      sharedIce = fetch('./public-ice-servers.json', { cache: 'no-cache' })
+        .then(function (r) { if (!r.ok) throw new Error('missing'); return r.json(); })
+        .catch(function () { return window.DBlockbusterHub.PUBLIC_ICE; })
+        .then(function (list) { return { stun: list.stun || [], turn: list.turn || [] }; });
+    }
+    return sharedIce;
+  }
   var ICE_CACHE_MS = 10 * 60 * 1000;
   var iceCache = null;
 
@@ -55,12 +60,14 @@
 
   function liveFallbackIce() {
     if (iceCache && Date.now() - iceCache.at < ICE_CACHE_MS) return iceCache.promise;
-    var promise = Promise.all(FALLBACK_STUN.map(function (u) { return probeStun(u).then(function (ok) { return ok ? u : null; }); }))
-      .then(function (results) {
-        var live = results.filter(Boolean);
-        // If nothing answered (offline, or probing blocked) keep the full list rather than none.
-        return [{ urls: live.length ? live : FALLBACK_STUN }].concat(FALLBACK_TURN);
-      });
+    var promise = loadSharedIce().then(function (list) {
+      return Promise.all(list.stun.map(function (u) { return probeStun(u).then(function (ok) { return ok ? u : null; }); }))
+        .then(function (results) {
+          var live = results.filter(Boolean);
+          // If nothing answered (offline, or probing blocked) keep the full list rather than none.
+          return [{ urls: live.length ? live : list.stun }].concat(list.turn);
+        });
+    });
     iceCache = { at: Date.now(), promise: promise };
     return promise;
   }
@@ -367,6 +374,6 @@
     renderGateways();
   }
 
-  window.DBBNetwork = { _probeStun: probeStun, _mergeIce: mergeIce, FALLBACK_STUN: FALLBACK_STUN, FALLBACK_TURN: FALLBACK_TURN, start: start, stop: stop, bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway };
+  window.DBBNetwork = { _probeStun: probeStun, _mergeIce: mergeIce, start: start, stop: stop, bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway };
   document.addEventListener('DOMContentLoaded', bindGatewayForm);
 })();

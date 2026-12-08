@@ -16,7 +16,7 @@ StreamPal includes **DBlockbuster**, a decentralized peer-to-peer (P2P) movie an
 4. If several have it you choose one (or let Streampal pick the best-rated); blocked providers are skipped
 5. The file streams straight from the provider over a **WebRTC** data channel. A service worker answers the video element's range requests, so playback starts right away and seeking works. Every piece is checked against a SHA-256 hash.
 
-If the network has not advertised working STUN/TURN nodes, Streampal checks a list of public STUN servers, keeps the ones that answer, and adds a public TURN relay. If a direct connection fails it retries once through the relay.
+The built-in public STUN/TURN list is `public-ice-servers.json`, the same file the Electron app ships (`lib/public-ice-servers.json`); keep the two identical. If the network has not advertised working STUN/TURN nodes, Streampal checks that list, keeps the servers that answer, and uses them. If a direct connection fails it retries once through a relay, which has to be a volunteer node because there is no dependable free public TURN.
 
 Gateways must be `wss://` addresses when Streampal is served over HTTPS. Without a service worker (first visit) the file downloads fully before playing.
 
