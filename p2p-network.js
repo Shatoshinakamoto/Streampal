@@ -24,6 +24,57 @@
     return /^wss:\/\/[^\s]+$/.test(url) || /^ws:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(url);
   }
 
+  // ===== fallback ICE servers =====
+  // Used when the network has not advertised working STUN/TURN nodes (or they are down).
+  var FALLBACK_STUN = [
+    'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302',
+    'stun:stun.cloudflare.com:3478', 'stun:global.stun.twilio.com:3478', 'stun:stun.nextcloud.com:443',
+    'stun:stun.stunprotocol.org:3478'
+  ];
+  var FALLBACK_TURN = [
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+  ];
+  var ICE_CACHE_MS = 10 * 60 * 1000;
+  var iceCache = null;
+
+  // A STUN server is "live" if it gives us a server-reflexive candidate quickly.
+  function probeStun(url) {
+    return new Promise(function (resolve) {
+      var pc;
+      var done = false;
+      function finish(ok) { if (done) return; done = true; try { pc.close(); } catch (e) {} resolve(ok); }
+      try {
+        pc = new RTCPeerConnection({ iceServers: [{ urls: url }] });
+        pc.createDataChannel('probe');
+        pc.onicecandidate = function (e) { if (e.candidate && /typ srflx/.test(e.candidate.candidate)) finish(true); };
+        pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () { finish(false); });
+        setTimeout(function () { finish(false); }, 2500);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  function liveFallbackIce() {
+    if (iceCache && Date.now() - iceCache.at < ICE_CACHE_MS) return iceCache.promise;
+    var promise = Promise.all(FALLBACK_STUN.map(function (u) { return probeStun(u).then(function (ok) { return ok ? u : null; }); }))
+      .then(function (results) {
+        var live = results.filter(Boolean);
+        // If nothing answered (offline, or probing blocked) keep the full list rather than none.
+        return [{ urls: live.length ? live : FALLBACK_STUN }].concat(FALLBACK_TURN);
+      });
+    iceCache = { at: Date.now(), promise: promise };
+    return promise;
+  }
+
+  function mergeIce(primary, fallback) {
+    var seen = {};
+    return primary.concat(fallback).filter(function (s) {
+      var key = JSON.stringify(s.urls);
+      if (seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+  }
+
   function getHub(iceMode) {
     var key = getSeeds().join('|') + '|' + iceMode;
     if (!hub || hubKey !== key) {
@@ -31,6 +82,11 @@
       hub = new window.DBlockbusterHub({ seeds: getSeeds(), relayOnly: iceMode === 'turn', timeout: 8000 });
       hubKey = key;
       hub._connected = null;
+      // Network-advertised STUN/TURN first, then the health-checked public fallbacks.
+      if (typeof hub.iceServers === 'function') {
+        var advertised = hub.iceServers.bind(hub);
+        hub.iceServers = function () { return mergeIce(advertised(), hub._fallbackIce || []); };
+      }
     }
     return hub;
   }
@@ -144,7 +200,17 @@
     status('Connecting to provider...');
     var session;
     try {
-      session = await hub.open(entry.provider);
+      hub._fallbackIce = await liveFallbackIce();
+      try {
+        session = await hub.open(entry.provider);
+      } catch (firstErr) {
+        // Direct/STUN did not work (strict NAT or a dead STUN server): retry through a TURN relay.
+        if (token !== current.token) return;
+        status('Direct connection failed, trying a relay...');
+        var wasRelay = hub.relayOnly;
+        hub.relayOnly = true;
+        try { session = await hub.open(entry.provider); } finally { hub.relayOnly = wasRelay; }
+      }
     } catch (err) {
       if (token !== current.token) return;
       status('Could not reach that provider: ' + err.message);
@@ -233,6 +299,7 @@
     if (!window.DBlockbusterHub) { status('The P2P network library failed to load'); return; }
     status('Finding providers...');
     var h = getHub(iceMode || 'p2p');
+    liveFallbackIce().then(function (servers) { h._fallbackIce = servers; });
     try {
       await ensureConnected(h);
     } catch (err) {
@@ -300,6 +367,6 @@
     renderGateways();
   }
 
-  window.DBBNetwork = { start: start, stop: stop, bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway };
+  window.DBBNetwork = { _probeStun: probeStun, _mergeIce: mergeIce, FALLBACK_STUN: FALLBACK_STUN, FALLBACK_TURN: FALLBACK_TURN, start: start, stop: stop, bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway };
   document.addEventListener('DOMContentLoaded', bindGatewayForm);
 })();

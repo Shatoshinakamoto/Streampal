@@ -16,6 +16,8 @@ StreamPal includes **DBlockbuster**, a decentralized peer-to-peer (P2P) movie an
 4. If several have it you choose one (or let Streampal pick the best-rated); blocked providers are skipped
 5. The file streams straight from the provider over a **WebRTC** data channel. A service worker answers the video element's range requests, so playback starts right away and seeking works. Every piece is checked against a SHA-256 hash.
 
+If the network has not advertised working STUN/TURN nodes, Streampal checks a list of public STUN servers, keeps the ones that answer, and adds a public TURN relay. If a direct connection fails it retries once through the relay.
+
 Gateways must be `wss://` addresses when Streampal is served over HTTPS. Without a service worker (first visit) the file downloads fully before playing.
 
 ### Key Technical Features

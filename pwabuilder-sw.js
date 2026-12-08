@@ -60,7 +60,8 @@ self.addEventListener('fetch', (event) => {
   }));
 });
 
-importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js');
+// The CDN being unreachable must not stop the worker (peer streaming depends on it).
+try { importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js'); } catch (e) { /* offline caching disabled */ }
 
 const offlineFallbackPage = "index.html";
 
@@ -74,19 +75,22 @@ self.addEventListener('install', async (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then((cache) => cache.add(offlineFallbackPage))
+      .catch(() => {})
   );
 });
 
-if (workbox.navigationPreload.isSupported()) {
-  workbox.navigationPreload.enable();
-}
+if (typeof workbox !== 'undefined') {
+  if (workbox.navigationPreload.isSupported()) {
+    workbox.navigationPreload.enable();
+  }
 
-workbox.routing.registerRoute(
-  new RegExp('/*'),
-  new workbox.strategies.StaleWhileRevalidate({
-    cacheName: CACHE
-  })
-);
+  workbox.routing.registerRoute(
+    new RegExp('/*'),
+    new workbox.strategies.StaleWhileRevalidate({
+      cacheName: CACHE
+    })
+  );
+}
 
 self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
