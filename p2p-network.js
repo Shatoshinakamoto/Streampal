@@ -197,6 +197,24 @@
     ]);
   }
 
+  function failover(failedPeerId) {
+    var usable = current.results.filter(function (r) {
+      return r.provider.peerId !== failedPeerId &&
+        !(typeof isProviderBlocked === 'function' && isProviderBlocked(r.provider.peerId));
+    });
+    if (usable.length) {
+      play(usable[0]);
+    } else {
+      status('All providers lost. Searching again...');
+      if (current.key) {
+        var parts = current.key.split(':');
+        start(parts[1], parts[0], parts[2], parts[3]);
+      } else {
+        renderPicker();
+      }
+    }
+  }
+
   async function play(entry) {
     var token = ++current.token;
     closeSession();
@@ -236,7 +254,7 @@
         if (token !== current.token) return;
         if (session.pc.connectionState === 'failed' || session.pc.connectionState === 'disconnected') {
           status('Connection lost, trying another provider...');
-          if (typeof handleProviderFallback === 'function') handleProviderFallback();
+          failover(peerId);
         }
       };
     }
