@@ -41,7 +41,9 @@ The long-term plan is a fully decentralized network. Beyond the WebSocket gatewa
 ## Current Features
 
 - Functioning Progressive Web App (installable via browser)
-- Watch History and Bookmarks
+- Watch History and Bookmarks, with import/export in both Streampal's own format and a best-effort Cinejoy-style format (import auto-detects either)
+- Persistent player: navigating away from the Watch tab keeps playing in a floating mini player, and returning never reloads it
+- Built-in Moderation page (blocked providers, hidden titles/keywords, report history), stored locally
 - Netflix-style scroll layout
 - Single-page application (no page reloads)
 - 7 server providers including DBlockbuster P2P

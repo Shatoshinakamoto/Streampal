@@ -2,13 +2,23 @@ const TMDB_TOKEN = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJkYTljY2JkNDViNmY1MTJj
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const IMG_BASE = 'https://image.tmdb.org/t/p';
 
+// Per-provider iframe policy.
+// sandbox: null  -> NO sandbox attribute. VidSrc and Viduki actively detect a sandboxed
+//                   frame (frameElement.hasAttribute('sandbox') / document.domain throws)
+//                   and redirect to a "sandbox blocked" page, so they cannot be sandboxed.
+// sandbox: string -> sandbox tokens for providers verified not to detect it. allow-top-navigation
+//                   is intentionally NOT granted so an embed cannot redirect Streampal itself.
+// referrer       -> Referrer-Policy sent to the embed ('origin' gives the embed our origin only).
+const SANDBOX_RELAXED = 'allow-forms allow-modals allow-pointer-lock allow-same-origin allow-scripts allow-presentation';
+const IFRAME_ALLOW = 'autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write';
+
 const SERVERS = [
-  { name: 'VidSrc', movieUrl: (id) => `https://vidsrc.sh/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidsrc.sh/embed/tv/${id}/${s}/${e}` },
-  { name: 'EmbedWave', movieUrl: (id) => `https://embedwave.cc/embed/movie/${id}`, tvUrl: (id, s, e) => `https://embedwave.cc/embed/tv/${id}/${s}/${e}` },
-  { name: 'VidCore', movieUrl: (id) => `https://vidcore.org/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidcore.org/embed/tv/${id}/${s}/${e}` },
-  { name: 'AutoEmbed', movieUrl: (id) => `https://autoembed.me/movie/tmdb/${id}`, tvUrl: (id, s, e) => `https://autoembed.me/tv/tmdb/${id}-${s}-${e}` },
-  { name: 'Viduki', movieUrl: (id) => `https://www.viduki.net/1/movie/${id}`, tvUrl: (id, s, e) => `https://www.viduki.net/1/tv/${id}/${s}/${e}` },
-  { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` },
+  { name: 'VidSrc', movieUrl: (id) => `https://vidsrc.sh/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidsrc.sh/embed/tv/${id}/${s}/${e}`, sandbox: null, referrer: 'origin' },
+  { name: 'EmbedWave', movieUrl: (id) => `https://embedwave.cc/embed/movie/${id}`, tvUrl: (id, s, e) => `https://embedwave.cc/embed/tv/${id}/${s}/${e}`, sandbox: SANDBOX_RELAXED, referrer: 'origin' },
+  { name: 'VidCore', movieUrl: (id) => `https://vidcore.org/embed/movie/${id}`, tvUrl: (id, s, e) => `https://vidcore.org/embed/tv/${id}/${s}/${e}`, sandbox: SANDBOX_RELAXED, referrer: 'origin' },
+  { name: 'AutoEmbed', movieUrl: (id) => `https://autoembed.me/movie/tmdb/${id}`, tvUrl: (id, s, e) => `https://autoembed.me/tv/tmdb/${id}-${s}-${e}`, sandbox: SANDBOX_RELAXED, referrer: 'origin' },
+  { name: 'Viduki', movieUrl: (id) => `https://www.viduki.net/1/movie/${id}`, tvUrl: (id, s, e) => `https://www.viduki.net/1/tv/${id}/${s}/${e}`, sandbox: null, referrer: 'origin' },
+  { name: 'CineSrc', movieUrl: (id) => `https://cinesrc.st/embed/movie/${id}`, tvUrl: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}`, sandbox: SANDBOX_RELAXED, referrer: 'origin' },
   { name: 'DBlockbuster P2P', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true },
   { name: 'DBlockbuster STUN', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true, mode: 'stun' },
   { name: 'DBlockbuster TURN', movieUrl: (id) => `about:blank`, tvUrl: (id, s, e) => `about:blank`, p2p: true, mode: 'turn' }
@@ -79,6 +89,8 @@ async function tmdbFetch(endpoint, params) {
 // ===== SPA ROUTER =====
 
 function navigate(page, data) {
+  if (page === 'watch' && !data) data = getResumeData();
+  if (page === 'watch' && !data) { showToast('Nothing to watch yet'); page = 'home'; }
   document.querySelectorAll('section[data-page]').forEach(function(el) { el.classList.remove('active'); });
   var target = document.querySelector('section[data-page="' + page + '"]');
   if (target) target.classList.add('active');
@@ -87,17 +99,12 @@ function navigate(page, data) {
     link.classList.toggle('active', link.dataset.page === page);
   });
 
-  if (currentPage === 'watch' && page !== 'watch') {
-    stopTimestampTracking();
-    if (!_miniPlayerActive) {
-      // normal nav away from watch
-    } else if (page === 'watch') {
-      closeMiniPlayer();
-    }
-  }
-
+  // Leaving the Watch page does NOT stop anything: the player lives in #player-host and
+  // simply becomes a floating mini player (see syncPlayerHost).
   currentPage = page;
   window.scrollTo(0, 0);
+  var sameWatch = page === 'watch' && isSameWatch(data);
+  if (sameWatch && data.type === 'tv') { data.season = _activeWatch.season; data.episode = _activeWatch.episode; }
 
   // Push hash route
   var hash = '#/' + page;
@@ -116,8 +123,11 @@ function navigate(page, data) {
   if (page === 'faq') initFaq();
   if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); }
   if (page === 'detail') loadDetail(data.id, data.type);
-  if (page === 'watch') loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp);
+  if (page === 'watch' && !sameWatch) loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp, data.resume);
+  if (page === 'moderation' && window.renderModeration) window.renderModeration();
+  if ((page === 'mylist' || page === 'history') && window.renderListTools) window.renderListTools(page);
 
+  syncPlayerHost();
   updateContinueWatching();
 }
 
@@ -434,7 +444,10 @@ async function loadDetail(id, type) {
 
 // ===== WATCH PAGE =====
 
-async function loadWatch(id, type, season, episode, resumeTimestamp) {
+var _watchLoadToken = 0;
+
+async function loadWatch(id, type, season, episode, resumeTimestamp, useSavedServer) {
+  var token = ++_watchLoadToken;
   var savedState = getWatchState(id, type);
 
   if (type === 'tv' && savedState && !season) {
@@ -444,7 +457,7 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
   season = season || 1;
   episode = episode || 1;
 
-  if (savedState && savedState.server !== undefined && savedState.server !== currentServer) {
+  if (useSavedServer && savedState && savedState.server !== undefined && savedState.server !== currentServer) {
     currentServer = savedState.server;
     localStorage.setItem('preferred-server', currentServer);
     updateSettingsRadio();
@@ -457,9 +470,18 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
   showLoading(true);
   stopTimestampTracking();
 
+  // This is now the one active playback session. Everything else (audio, connections) is
+  // torn down by updatePlayerSrc before the new embed/stream attaches.
+  _activeWatch = { id: id, type: type, season: type === 'tv' ? parseInt(season) : undefined, episode: type === 'tv' ? parseInt(episode) : undefined, title: (window._currentDetail && window._currentDetail.id == id && window._currentDetail.details) ? (window._currentDetail.details.title || window._currentDetail.details.name || '') : '' };
+  setLastWatch(id, type, season, episode);
+  syncPlayerHost();
+
   try {
     var player = document.getElementById('video-player');
     updatePlayerSrc(player, id, type, season, episode);
+    if (resumeTimestamp > 0 && isAutoContinueEnabled() && !(SERVERS[currentServer] && SERVERS[currentServer].p2p)) {
+      showToast('Resuming around ' + formatTimestamp(resumeTimestamp) + ' (embedded players cannot be seeked automatically)');
+    }
 
     if (resumeTimestamp > 0 && isAutoContinueEnabled()) {
       var p2pVideo = document.getElementById('p2p-video');
@@ -503,6 +525,7 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
       var details = (window._currentDetail && window._currentDetail.details && window._currentDetail.id == id)
         ? window._currentDetail.details
         : await tmdbFetch('/tv/' + id);
+      if (token !== _watchLoadToken) return;
 
       seasonContainer.innerHTML = '<h3>Seasons</h3><div class="season-buttons"></div>';
       var seasonBtns = seasonContainer.querySelector('.season-buttons');
@@ -523,6 +546,7 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
       }
 
       await loadEpisodes(id, season, episodeContainer, player);
+      if (token !== _watchLoadToken) return;
     } else {
       seasonContainer.classList.add('hidden');
       episodeContainer.classList.add('hidden');
@@ -531,10 +555,20 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
     // Watch history
     var title = '';
     var posterPath = '';
-    if (window._currentDetail && window._currentDetail.details) {
+    if (window._currentDetail && window._currentDetail.details && window._currentDetail.id == id) {
       title = window._currentDetail.details.title || window._currentDetail.details.name || '';
       posterPath = window._currentDetail.details.poster_path || '';
     }
+    if (!title) {
+      // Resume / deep links have no detail loaded: fetch it so history is never saved untitled.
+      try {
+        var meta = await tmdbFetch('/' + type + '/' + id);
+        title = meta.title || meta.name || '';
+        posterPath = meta.poster_path || '';
+      } catch (e) {}
+      if (token !== _watchLoadToken) return;
+    }
+    if (_activeWatch && _activeWatch.id == id) { _activeWatch.title = title; syncPlayerHost(); }
     addToHistory(id, type, title, posterPath);
 
     saveWatchState(id, type, {
@@ -545,13 +579,6 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
     });
 
     startTimestampTracking(id, type);
-
-    setCookie('watchId', id);
-    setCookie('watchType', type);
-    if (type === 'tv') {
-      setCookie('season', season);
-      setCookie('episode', episode);
-    }
 
     // Recommendations
     try {
@@ -566,7 +593,7 @@ async function loadWatch(id, type, season, episode, resumeTimestamp) {
     console.error('Failed to load watch:', err);
   }
 
-  showLoading(false);
+  if (token === _watchLoadToken) showLoading(false);
 }
 
 async function loadEpisodes(id, season, container, player) {
@@ -585,8 +612,7 @@ async function loadEpisodes(id, season, container, player) {
         updatePlayerSrc(player, id, 'tv', season, ep.episode_number);
         saveWatchState(id, 'tv', { season: parseInt(season), episode: ep.episode_number, timestamp: 0 });
         startTimestampTracking(id, 'tv');
-        setCookie('season', season);
-        setCookie('episode', ep.episode_number);
+        setLastWatch(id, 'tv', season, ep.episode_number);
       };
       btnContainer.appendChild(btn);
     });
@@ -598,19 +624,167 @@ async function loadEpisodes(id, season, container, player) {
 function updatePlayerSrc(player, id, type, season, episode) {
   var server = SERVERS[currentServer];
   var p2pPlayer = document.getElementById('p2p-player');
-  var p2pVideo = document.getElementById('p2p-video');
+
+  // Always fully tear down the previous source first so old audio/connections never overlap
+  // with the new one (the iframe element itself is replaced, which kills its media).
+  stopP2PStream();
+  setEmbed('about:blank', server);
 
   if (server.p2p) {
-    player.style.display = 'none';
-    player.src = '';
+    document.getElementById('video-player').style.display = 'none';
     p2pPlayer.classList.remove('hidden');
     startP2PStream(id, type, season, episode, server.mode || 'p2p');
   } else {
     if (p2pPlayer) p2pPlayer.classList.add('hidden');
-    stopP2PStream();
-    player.style.display = '';
-    player.src = type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode);
+    document.getElementById('video-player').style.display = '';
+    setEmbed(type === 'movie' ? server.movieUrl(id) : server.tvUrl(id, season, episode), server);
   }
+  _embedProgress = null;
+}
+
+// Replace the iframe with a fresh element carrying the provider's iframe policy.
+function setEmbed(url, server) {
+  var old = document.getElementById('video-player');
+  var f = document.createElement('iframe');
+  f.id = 'video-player';
+  f.title = 'Video player';
+  f.setAttribute('allowfullscreen', '');
+  f.setAttribute('allow', IFRAME_ALLOW);
+  f.setAttribute('referrerpolicy', (server && server.referrer) || 'origin');
+  if (server && server.sandbox) f.setAttribute('sandbox', server.sandbox);
+  f.src = url;
+  if (old && old.parentNode) old.parentNode.replaceChild(f, old);
+  return f;
+}
+
+// ===== PERSISTENT PLAYER HOST / MINI PLAYER =====
+
+var _activeWatch = null;
+var _embedProgress = null;
+
+function isSameWatch(data) {
+  if (!_activeWatch || !data) return false;
+  if (_activeWatch.id != data.id || _activeWatch.type !== data.type) return false;
+  if (data.type === 'tv' && data.season && (data.season != _activeWatch.season || (data.episode || 1) != _activeWatch.episode)) return false;
+  return true;
+}
+
+function getLastWatch() {
+  try {
+    var v = JSON.parse(localStorage.getItem('streampal-last-watch') || 'null');
+    if (v && v.id && v.type) return v;
+  } catch (e) {}
+  var id = getCookie('watchId');
+  if (!id) return null;
+  return { id: parseInt(id), type: getCookie('watchType'), season: parseInt(getCookie('season')) || undefined, episode: parseInt(getCookie('episode')) || undefined };
+}
+
+function setLastWatch(id, type, season, episode) {
+  var v = { id: parseInt(id), type: type, updatedAt: Date.now() };
+  if (type === 'tv') { v.season = parseInt(season) || 1; v.episode = parseInt(episode) || 1; }
+  try { localStorage.setItem('streampal-last-watch', JSON.stringify(v)); } catch (e) {}
+  setCookie('watchId', id); setCookie('watchType', type);
+  if (type === 'tv') { setCookie('season', v.season); setCookie('episode', v.episode); }
+  if (_activeWatch && _activeWatch.id == id && _activeWatch.type === type && type === 'tv') {
+    _activeWatch.season = v.season; _activeWatch.episode = v.episode;
+  }
+  updateWatchNav();
+}
+
+// Data used when opening the Watch tab with no explicit target: the live session first,
+// otherwise the last thing watched (with its saved server/timestamp).
+function getResumeData() {
+  if (_activeWatch) {
+    var d = { id: _activeWatch.id, type: _activeWatch.type };
+    if (d.type === 'tv') { d.season = _activeWatch.season; d.episode = _activeWatch.episode; }
+    return d;
+  }
+  var last = getLastWatch();
+  if (!last) return null;
+  var state = getWatchState(last.id, last.type);
+  var data = { id: parseInt(last.id), type: last.type, resume: true };
+  if (last.type === 'tv') {
+    data.season = (state && state.season) || last.season || 1;
+    data.episode = (state && state.episode) || last.episode || 1;
+  }
+  data.resumeTimestamp = (state && !state.finished && state.timestamp) || 0;
+  return data;
+}
+
+function updateWatchNav() {
+  var link = document.getElementById('nav-watch');
+  if (link) link.classList.toggle('hidden', !(_activeWatch || getLastWatch()));
+}
+
+function syncPlayerHost() {
+  var host = document.getElementById('player-host');
+  if (!host) return;
+  updateWatchNav();
+  if (!_activeWatch) {
+    host.classList.add('hidden');
+    document.body.classList.remove('has-mini-player');
+    return;
+  }
+  host.classList.remove('hidden');
+  var docked = currentPage === 'watch';
+  host.classList.toggle('docked', docked);
+  host.classList.toggle('mini', !docked);
+  document.body.classList.toggle('has-mini-player', !docked);
+  var t = document.getElementById('mini-title');
+  if (t) {
+    var label = _activeWatch.title || (_activeWatch.type === 'tv' ? 'TV show' : 'Movie');
+    if (_activeWatch.type === 'tv') label += ' · S' + _activeWatch.season + ' E' + _activeWatch.episode;
+    t.textContent = label;
+  }
+  layoutPlayerHost();
+}
+
+function layoutPlayerHost() {
+  var host = document.getElementById('player-host');
+  var box = document.getElementById('player-slot-box');
+  if (!host || !box) return;
+  if (!host.classList.contains('docked')) {
+    host.style.top = host.style.left = host.style.width = host.style.height = '';
+    return;
+  }
+  var r = box.getBoundingClientRect();
+  host.style.top = (r.top + window.pageYOffset) + 'px';
+  host.style.left = (r.left + window.pageXOffset) + 'px';
+  host.style.width = r.width + 'px';
+  host.style.height = r.height + 'px';
+}
+
+function closePlayerSession() {
+  stopTimestampTracking();
+  stopP2PStream();
+  setEmbed('about:blank', null);
+  _activeWatch = null;
+  _embedProgress = null;
+  if (currentPage === 'watch') navigate('home');
+  syncPlayerHost();
+  updateContinueWatching();
+}
+
+function initPlayerHost() {
+  var box = document.getElementById('player-slot-box');
+  if (window.ResizeObserver && box) new ResizeObserver(layoutPlayerHost).observe(box);
+  window.addEventListener('resize', layoutPlayerHost);
+  var expand = document.getElementById('mini-expand');
+  if (expand) expand.addEventListener('click', function() { navigate('watch'); });
+  var close = document.getElementById('mini-close');
+  if (close) close.addEventListener('click', closePlayerSession);
+  // Providers that report playback position via postMessage (shapes vary by provider).
+  window.addEventListener('message', function(e) {
+    var f = document.getElementById('video-player');
+    if (!f || e.source !== f.contentWindow) return;
+    var d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
+    if (!d || typeof d !== 'object') return;
+    var inner = (d.data && typeof d.data === 'object') ? d.data : d;
+    var t = [inner.currentTime, inner.time, inner.timestamp, inner.progress && inner.progress.watched].find(function(v) { return typeof v === 'number' && isFinite(v); });
+    var dur = [inner.duration, inner.progress && inner.progress.duration].find(function(v) { return typeof v === 'number' && isFinite(v) && v > 0; });
+    if (t !== undefined) _embedProgress = { t: t, dur: dur || 0, at: Date.now() };
+  });
 }
 
 // ===== P2P STREAMING ENGINE =====
@@ -1147,8 +1321,17 @@ function submitReport() {
     }).catch(function() {});
   }
 
+  logLocalReport({ id: reportTarget.id, type: reportTarget.type, providerId: reportTarget.providerId, reason: reason, details: details, sentToNetwork: !!(reportTarget.providerId && dblockbusterState.connected) });
   showToast('Report submitted. Thank you!');
   closeReport();
+}
+
+function logLocalReport(entry) {
+  var log = [];
+  try { log = JSON.parse(localStorage.getItem('streampal-report-log') || '[]'); } catch (e) {}
+  entry.at = Date.now();
+  log.unshift(entry);
+  localStorage.setItem('streampal-report-log', JSON.stringify(log.slice(0, 200)));
 }
 
 function reportCurrentProvider() {
@@ -1194,9 +1377,9 @@ function updateBlockedList() {
     var entry = blocked[id];
     var date = new Date(entry.blockedAt).toLocaleDateString();
     return '<div class="blocked-item">' +
-      '<div class="blocked-info"><span class="blocked-id">' + id.slice(0, 12) + '...</span>' +
-      '<span class="blocked-reason">' + (entry.reason || '') + ' &middot; ' + date + '</span></div>' +
-      '<button class="blocked-unblock" data-provider="' + id + '">Unblock</button></div>';
+      '<div class="blocked-info"><span class="blocked-id">' + escapeHtml(id.slice(0, 12)) + '...</span>' +
+      '<span class="blocked-reason">' + escapeHtml(entry.reason || '') + ' &middot; ' + date + '</span></div>' +
+      '<button class="blocked-unblock" data-provider="' + escapeHtml(id) + '">Unblock</button></div>';
   }).join('');
   list.querySelectorAll('.blocked-unblock').forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -1340,7 +1523,7 @@ function playNextEpisode() {
     saveWatchState(watchId, 'tv', { season: currentSeason, episode: nextEp, timestamp: 0 });
     var player = document.getElementById('video-player');
     updatePlayerSrc(player, watchId, 'tv', currentSeason, nextEp);
-    setCookie('episode', nextEp);
+    setLastWatch(watchId, 'tv', currentSeason, nextEp);
     startTimestampTracking(watchId, 'tv');
 
     epBtns.forEach(function(btn) {
@@ -1891,33 +2074,17 @@ function updateSpeedDisplay(speed) {
 }
 
 // ===== MINI PLAYER =====
-
-var _miniPlayerActive = false;
+// The player is always persistent; the mini button just leaves the Watch page so the
+// player floats while you browse (use the expand button on the mini player to return).
 
 function toggleMiniPlayer() {
-  var container = document.getElementById('player-container');
-  if (!container) return;
-
-  _miniPlayerActive = !_miniPlayerActive;
-  container.classList.toggle('mini-player', _miniPlayerActive);
-  document.body.classList.toggle('has-mini-player', _miniPlayerActive);
-
-  var btn = document.getElementById('mini-player-btn');
-  if (btn) btn.classList.toggle('active', _miniPlayerActive);
-
-  if (_miniPlayerActive) {
+  if (!_activeWatch) return;
+  if (currentPage === 'watch') {
+    navigate('detail', { id: _activeWatch.id, type: _activeWatch.type });
     showToast('Mini player: browse while watching');
+  } else {
+    navigate('watch');
   }
-}
-
-function closeMiniPlayer() {
-  if (!_miniPlayerActive) return;
-  _miniPlayerActive = false;
-  var container = document.getElementById('player-container');
-  if (container) container.classList.remove('mini-player');
-  document.body.classList.remove('has-mini-player');
-  var btn = document.getElementById('mini-player-btn');
-  if (btn) btn.classList.remove('active');
 }
 
 // ===== THEATER MODE =====
@@ -1926,9 +2093,7 @@ var _theaterMode = false;
 
 function toggleTheaterMode() {
   _theaterMode = !_theaterMode;
-  var container = document.getElementById('player-container');
   var watchSection = document.querySelector('section[data-page="watch"]');
-  if (container) container.classList.toggle('theater-mode', _theaterMode);
   if (watchSection) watchSection.classList.toggle('theater-mode', _theaterMode);
 
   var btn = document.getElementById('theater-mode-btn');
@@ -2311,7 +2476,7 @@ function getCookie(name) {
 
 function escapeHtml(str) {
   if (!str) return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function updateSettingsRadio() {
@@ -2384,24 +2549,50 @@ function setAutoContinue(enabled) {
   localStorage.setItem('streampal-auto-continue', enabled ? 'true' : 'false');
 }
 
-var _timestampTracker = { timer: null, watchId: null, watchType: null, startTime: 0, startTimestamp: 0 };
+var _timestampTracker = { timer: null, watchId: null, watchType: null, base: 0, lastTick: 0 };
+
+// Best available playback position, in seconds.
+//  1. P2P <video>: exact.  2. Embed that posts progress events: exact.
+//  3. Otherwise an estimate: seconds the session has been alive (capped per tick so a
+//     sleeping laptop doesn't inflate it). Embedded players expose no position to us.
+function currentPlaybackPosition() {
+  var tr = _timestampTracker;
+  var p2pVideo = document.getElementById('p2p-video');
+  var p2pActive = SERVERS[currentServer] && SERVERS[currentServer].p2p;
+  if (p2pActive && p2pVideo && p2pVideo.currentTime > 0) {
+    return { t: Math.floor(p2pVideo.currentTime), dur: Math.floor(p2pVideo.duration || 0), exact: true };
+  }
+  if (_embedProgress && Date.now() - _embedProgress.at < 30000) {
+    return { t: Math.floor(_embedProgress.t), dur: Math.floor(_embedProgress.dur || 0), exact: true };
+  }
+  var now = Date.now();
+  tr.base += Math.min(15, (now - tr.lastTick) / 1000);
+  tr.lastTick = now;
+  return { t: Math.floor(tr.base), dur: 0, exact: false };
+}
+
+function persistPlayback() {
+  var tr = _timestampTracker;
+  if (!tr.watchId) return;
+  var pos = currentPlaybackPosition();
+  var upd = { timestamp: pos.t };
+  if (pos.dur) {
+    upd.duration = pos.dur;
+    upd.finished = pos.t / pos.dur > 0.95;
+    if (upd.finished) upd.timestamp = 0;
+  }
+  upd.exact = pos.exact;
+  saveWatchState(tr.watchId, tr.watchType, upd);
+}
 
 function startTimestampTracking(id, type) {
   stopTimestampTracking();
   var state = getWatchState(id, type);
   _timestampTracker.watchId = id;
   _timestampTracker.watchType = type;
-  _timestampTracker.startTime = Date.now();
-  _timestampTracker.startTimestamp = (state && state.timestamp) || 0;
-  _timestampTracker.timer = setInterval(function() {
-    var p2pVideo = document.getElementById('p2p-video');
-    if (p2pVideo && !p2pVideo.paused && p2pVideo.currentTime > 0) {
-      saveWatchState(id, type, { timestamp: Math.floor(p2pVideo.currentTime), duration: Math.floor(p2pVideo.duration || 0) });
-    } else {
-      var elapsed = Math.floor((Date.now() - _timestampTracker.startTime) / 1000);
-      saveWatchState(id, type, { timestamp: _timestampTracker.startTimestamp + elapsed });
-    }
-  }, 10000);
+  _timestampTracker.base = (state && !state.finished && state.timestamp) || 0;
+  _timestampTracker.lastTick = Date.now();
+  _timestampTracker.timer = setInterval(persistPlayback, 5000);
 }
 
 function stopTimestampTracking() {
@@ -2409,20 +2600,7 @@ function stopTimestampTracking() {
     clearInterval(_timestampTracker.timer);
     _timestampTracker.timer = null;
   }
-  if (_timestampTracker.watchId) {
-    var p2pVideo = document.getElementById('p2p-video');
-    if (p2pVideo && p2pVideo.currentTime > 0) {
-      saveWatchState(_timestampTracker.watchId, _timestampTracker.watchType, {
-        timestamp: Math.floor(p2pVideo.currentTime),
-        duration: Math.floor(p2pVideo.duration || 0)
-      });
-    } else {
-      var elapsed = Math.floor((Date.now() - _timestampTracker.startTime) / 1000);
-      saveWatchState(_timestampTracker.watchId, _timestampTracker.watchType, {
-        timestamp: _timestampTracker.startTimestamp + elapsed
-      });
-    }
-  }
+  persistPlayback();
   _timestampTracker.watchId = null;
   _timestampTracker.watchType = null;
 }
@@ -2441,68 +2619,40 @@ function formatTimestamp(seconds) {
 function updateContinueWatching() {
   var bar = document.getElementById('continue-watching-bar');
   if (!bar) return;
-  var watchId = getCookie('watchId');
-  var watchType = getCookie('watchType');
-  if (!watchId || currentPage === 'watch') {
+  var last = getLastWatch();
+  // Nothing to offer while a session is live (the mini player is the resume UI) or on Watch.
+  if (!last || currentPage === 'watch' || _activeWatch || sessionStorage.getItem('streampal-cw-dismissed') === last.type + ':' + last.id) {
     bar.classList.add('hidden');
     return;
   }
+  var state = getWatchState(last.id, last.type);
+  if (state && state.finished && last.type === 'movie') { bar.classList.add('hidden'); return; }
   var history = [];
   try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
-  var entry = history.find(function(h) { return h.id == watchId && h.type === watchType; });
-  var titleEl = document.getElementById('cw-title');
-  var title = entry ? entry.title : (watchType === 'tv' ? 'TV Show' : 'Movie');
+  var entry = history.find(function(h) { return h.id == last.id && h.type === last.type; });
+  var title = (entry && entry.title) || (last.type === 'tv' ? 'TV Show' : 'Movie');
 
-  var state = getWatchState(watchId, watchType);
   var subtitle = '';
   if (state) {
-    if (watchType === 'tv' && state.season && state.episode) {
-      subtitle = 'S' + state.season + ' E' + state.episode;
-    }
-    if (state.timestamp > 0) {
-      subtitle += (subtitle ? ' · ' : '') + formatTimestamp(state.timestamp);
-    }
-    if (state.serverName) {
-      subtitle += (subtitle ? ' · ' : '') + state.serverName;
-    }
+    if (last.type === 'tv') subtitle = 'S' + (state.season || last.season || 1) + ' E' + (state.episode || last.episode || 1);
+    if (state.timestamp > 0) subtitle += (subtitle ? ' · ' : '') + formatTimestamp(state.timestamp) + (state.exact === false ? ' (approx.)' : '');
+    if (state.serverName) subtitle += (subtitle ? ' · ' : '') + state.serverName;
   }
-
-  titleEl.textContent = title;
+  document.getElementById('cw-title').textContent = title;
   var subtitleEl = document.getElementById('cw-subtitle');
   if (subtitleEl) subtitleEl.textContent = subtitle;
   bar.classList.remove('hidden');
 }
 
 function resumeWatching() {
-  var watchId = getCookie('watchId');
-  var watchType = getCookie('watchType');
-  if (!watchId) return;
-
-  var state = getWatchState(watchId, watchType);
-  var data = { id: parseInt(watchId), type: watchType };
-
-  if (state) {
-    if (state.server !== undefined) {
-      currentServer = state.server;
-      localStorage.setItem('preferred-server', currentServer);
-      updateSettingsRadio();
-    }
-    if (watchType === 'tv') {
-      data.season = state.season || parseInt(getCookie('season')) || 1;
-      data.episode = state.episode || parseInt(getCookie('episode')) || 1;
-    }
-    data.resumeTimestamp = state.timestamp || 0;
-  } else {
-    if (watchType === 'tv') {
-      data.season = parseInt(getCookie('season')) || 1;
-      data.episode = parseInt(getCookie('episode')) || 1;
-    }
-  }
-
+  var data = getResumeData();
+  if (!data) return;
   navigate('watch', data);
 }
 
 function dismissContinueWatching() {
+  var last = getLastWatch();
+  if (last) sessionStorage.setItem('streampal-cw-dismissed', last.type + ':' + last.id);
   document.getElementById('continue-watching-bar').classList.add('hidden');
 }
 
@@ -2708,13 +2858,14 @@ function parseHash() {
   if (page === 'detail' && parts.length >= 3) {
     return { page: 'detail', data: { type: parts[1], id: parseInt(parts[2]) } };
   }
+  if (page === 'watch' && parts.length < 3) return { page: 'watch' };
   if (page === 'watch' && parts.length >= 3) {
     var data = { type: parts[1], id: parseInt(parts[2]) };
     if (parts.length >= 4) data.season = parseInt(parts[3]);
     if (parts.length >= 5) data.episode = parseInt(parts[4]);
     return { page: 'watch', data: data };
   }
-  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq'].indexOf(page) >= 0) {
+  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq', 'moderation', 'watch'].indexOf(page) >= 0) {
     return { page: page };
   }
   return null;
@@ -2781,11 +2932,9 @@ document.addEventListener('DOMContentLoaded', function() {
   if (autoplayNow) autoplayNow.addEventListener('click', function() { cancelAutoPlay(); playNextEpisode(); });
 
   // Save timestamp on page unload
-  window.addEventListener('beforeunload', function() {
-    stopTimestampTracking();
-  });
+  window.addEventListener('beforeunload', persistPlayback);
   document.addEventListener('visibilitychange', function() {
-    if (document.hidden) stopTimestampTracking();
+    if (document.hidden) persistPlayback();   // flush only; tracking must keep running
   });
 
   // Nav links
@@ -2952,6 +3101,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Migrate old data
   migrateOldBookmarks();
+  initPlayerHost();
+  updateWatchNav();
 
   // Populate filter dropdowns
   populateFilters();
