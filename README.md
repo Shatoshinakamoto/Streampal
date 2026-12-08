@@ -32,7 +32,7 @@ StreamPal includes **DBlockbuster**, a decentralized peer-to-peer (P2P) movie an
 |---|---|
 | [dblockbuster-electron-app](https://github.com/shatoshinakamoto/dblockbuster-electron-app) | Public Electron desktop app for content providers |
 | [dblockbuster-old-private](https://github.com/shatoshinakamoto/dblockbuster-old-private) | Private admin/moderation dashboard |
-| [dblockbuster-security](https://github.com/shatoshinakamoto/dblockbuster-security) | Private security modules (tamper detection, hash verification) |
+| [dblockbuster-security](https://github.com/shatoshinakamoto/dblockbuster-security) | Private shared security library (tamper detection, Merkle verification, WebRTC hardening, peer auth, content verification, threat detection) |
 
 ## Current Features
 
