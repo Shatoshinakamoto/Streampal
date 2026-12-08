@@ -231,19 +231,21 @@
     p2pStream.dataChannel = session.channel;
     p2pStream.transferStart = Date.now();
     p2pStream.transferBytes = 0;
-    session.pc.onconnectionstatechange = function () {
-      if (token !== current.token) return;
-      if (session.pc.connectionState === 'failed' || session.pc.connectionState === 'disconnected') {
-        status('Connection lost, trying another provider...');
-        if (typeof handleProviderFallback === 'function') handleProviderFallback();
-      }
-    };
+    if (session.pc) {
+      session.pc.onconnectionstatechange = function () {
+        if (token !== current.token) return;
+        if (session.pc.connectionState === 'failed' || session.pc.connectionState === 'disconnected') {
+          status('Connection lost, trying another provider...');
+          if (typeof handleProviderFallback === 'function') handleProviderFallback();
+        }
+      };
+    }
 
     var video = $('p2p-video');
     var viaWorker = await swReady();
     try {
       if (viaWorker) {
-        var head = await session.readRange(entry.item.key, 0, 0);
+        var head = await session.range(entry.item.key, 0, 1);
         var size = head.size;
         var streamId = 's' + Math.random().toString(36).slice(2);
         current.streamId = streamId;
@@ -253,11 +255,11 @@
         navigator.serviceWorker.controller.postMessage({ type: 'dbb-stream-start', streamId: streamId, size: size }, [channel.port2]);
         video.src = './__dbb/' + streamId + '.mp4';
       } else {
-        status('Downloading... (open Streampal again after it installs for instant playback)');
-        var whole = await session.readRange(entry.item.key, undefined, undefined, function (got, total) {
+        status('Downloading...');
+        var whole = await session.fetch(entry.item.key, function (got, total) {
           if (token === current.token && total) status('Downloading ' + Math.round(got / total * 100) + '%');
         });
-        video.src = URL.createObjectURL(whole.blob);
+        video.src = URL.createObjectURL(whole);
       }
       if (token !== current.token) return;
       video.play().catch(function () {});
@@ -277,19 +279,23 @@
     }
   }
 
-  // Answers one range request from the service worker, streaming pieces back as they arrive.
+  // Answers one range request from the service worker, sending parts back as they arrive.
+  var PART = 1024 * 1024;
   async function serveRange(session, key, size, req, port) {
     if (!port) return;
     var cancelled = false;
     port.onmessage = function (e) { if (e.data && e.data.cancel) cancelled = true; };
     try {
-      await session.readRange(key, req.start, req.end, null, function (piece) {
-        if (cancelled) return;
-        p2pStream.transferBytes += piece.byteLength;
-        if (typeof trackBandwidthUsage === 'function') trackBandwidthUsage(piece.byteLength);
-        var copy = piece.slice(0);
-        port.postMessage({ chunk: copy }, [copy]);
-      });
+      for (var offset = req.start; offset <= req.end && !cancelled; ) {
+        var length = Math.min(PART, req.end - offset + 1);
+        var part = await session.range(key, offset, length);
+        if (cancelled) break;
+        p2pStream.transferBytes += part.data.byteLength;
+        if (typeof trackBandwidthUsage === 'function') trackBandwidthUsage(part.data.byteLength);
+        port.postMessage({ chunk: part.data }, [part.data]);
+        offset += part.data.byteLength;
+        if (!part.data.byteLength) break;
+      }
       port.postMessage({ done: true });
     } catch (err) {
       port.postMessage({ error: err.message });

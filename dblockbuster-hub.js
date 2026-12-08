@@ -8,7 +8,12 @@
  *   await hub.connect();
  *   const [{ provider, item }] = await hub.find('movie:603');
  *   const session = await hub.open(provider);
- *   const blob = await session.fetch(item.key);
+ *   const blob = await session.fetch(item.key);          // the whole file
+ *
+ * To watch while it downloads, serve dblockbuster-sw.js from your site and:
+ *
+ *   const playback = await hub.play(videoElement, provider, item);
+ *   playback.stop();
  */
 (function (root) {
   // Must match lib/public-ice-servers.json (a test checks this). Pass options.publicIce to override.
@@ -27,6 +32,43 @@
   };
   const MAX_GATEWAYS = 20;
   const TRACKERS = ['wss://tracker.openwebtorrent.com', 'wss://tracker.webtorrent.dev'];
+  const PIECE = 512 * 1024;
+  const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mkv: 'video/x-matroska' };
+  const players = new Map(); // stream id -> reads a part of the file for the service worker
+  let workerReady = null;
+
+  /** Registers the service worker and answers its requests for file parts. */
+  function useWorker(url) {
+    if (workerReady) return workerReady;
+    const sw = root.navigator && root.navigator.serviceWorker;
+    if (!sw) return Promise.reject(new Error('Streaming needs a service worker: serve the page over https or from localhost'));
+    sw.addEventListener('message', async event => {
+      const msg = event.data || {};
+      const read = msg.type === 'dblockbuster-range' && players.get(msg.id);
+      const port = event.ports[0];
+      if (!port) return;
+      if (!read) return port.postMessage({ error: 'unknown stream' });
+      try {
+        const part = await read(msg.start, PIECE);
+        port.postMessage(part, [part.data]);
+      } catch (err) {
+        port.postMessage({ error: err.message });
+      }
+    });
+    sw.startMessages();
+    workerReady = (async () => {
+      await sw.register(url);
+      await sw.ready;
+      if (!sw.controller) {
+        await withTimeout(new Promise(resolve => {
+          sw.addEventListener('controllerchange', resolve, { once: true });
+          sw.ready.then(reg => reg.active.postMessage({ type: 'dblockbuster-claim' }));
+        }), 10000, 'starting the player; reload the page and try again');
+      }
+    })();
+    workerReady.catch(() => { workerReady = null; });
+    return workerReady;
+  }
 
   const binary = bytes => String.fromCharCode(...new Uint8Array(bytes));
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('');
@@ -121,26 +163,23 @@
     }
 
     fetch(contentKey, onProgress) {
-      return this.readRange(contentKey, undefined, undefined, onProgress).then(r => r.blob);
+      return this._transfer({ contentKey }, onProgress).then(t => new Blob(t.parts));
     }
 
-    /**
-     * Reads bytes start..end (inclusive; omit both for the whole file).
-     * Resolves {blob, size, start, end} where size is the full file size.
-     * onData(arrayBuffer) fires per verified piece so callers can stream.
-     */
-    readRange(contentKey, start, end, onProgress, onData) {
+    /** One part of a file: { data: ArrayBuffer, offset, size: of the whole file }. */
+    async range(contentKey, offset, length, timeout = 30000) {
+      const t = await withTimeout(this._transfer({ contentKey, offset, length }), timeout, 'part of the file');
+      if (t.offset !== offset) throw new Error('This provider cannot stream; update its app');
+      return { data: await new Blob(t.parts).arrayBuffer(), offset, size: t.size };
+    }
+
+    _transfer(request, onProgress) {
       const requestId = String(++this.nextId);
       return new Promise((resolve, reject) => {
-        this.transfers.set(requestId, { resolve, reject, parts: [], received: 0, size: 0, total: 0, range: null, onProgress, onData });
-        const request = { type: 'request', requestId, contentKey };
-        if (start !== undefined) { request.start = start; if (end !== undefined) request.end = end; }
-        this.channel.send(JSON.stringify(request));
+        if (this.channel.readyState !== 'open') return reject(new Error('Connection closed'));
+        this.transfers.set(requestId, { resolve, reject, parts: [], received: 0, size: 0, offset: 0, length: 0, onProgress });
+        this.channel.send(JSON.stringify({ type: 'request', requestId, ...request }));
       });
-    }
-
-    cancel(requestId) {
-      this.channel.send(JSON.stringify({ type: 'cancel', requestId }));
     }
 
     async _onMessage(data) {
@@ -159,8 +198,7 @@
         }
         transfer.parts.push(data);
         transfer.received += data.byteLength;
-        if (transfer.onData) transfer.onData(data);
-        if (transfer.onProgress) transfer.onProgress(transfer.received, transfer.total || transfer.size);
+        if (transfer.onProgress) transfer.onProgress(transfer.received, transfer.size);
         return;
       }
       const msg = JSON.parse(data);
@@ -178,8 +216,8 @@
       if (!transfer) return;
       if (msg.type === 'meta') {
         transfer.size = msg.size;
-        transfer.range = msg.start === undefined ? null : { start: msg.start, end: msg.end };
-        transfer.total = msg.start === undefined ? msg.size : msg.end - msg.start + 1;
+        transfer.offset = msg.offset || 0;
+        transfer.length = msg.length === undefined ? msg.size : msg.length;
       }
       if (msg.type === 'chunk') this.chunk = msg;
       if (msg.type === 'error') {
@@ -188,13 +226,8 @@
       }
       if (msg.type === 'end') {
         this.transfers.delete(msg.requestId);
-        if (transfer.received !== (transfer.total || transfer.size)) return transfer.reject(new Error('File arrived incomplete'));
-        transfer.resolve({
-          blob: new Blob(transfer.parts),
-          size: transfer.size,
-          start: transfer.range ? transfer.range.start : 0,
-          end: transfer.range ? transfer.range.end : transfer.size - 1
-        });
+        if (transfer.received !== transfer.length) return transfer.reject(new Error('File arrived incomplete'));
+        transfer.resolve(transfer);
       }
     }
 
@@ -359,12 +392,9 @@
         if (!held || held.channel.readyState !== 'open') throw new Error('That provider is no longer connected');
         // The connection stays open until hub.close(), so closing a borrowed handle does nothing.
         return {
-          pc: held.pc,
-          channel: held.channel,
           list: () => held.list(),
           fetch: (key, progress) => held.fetch(key, progress),
-          readRange: (...args) => held.readRange(...args),
-          cancel: id => held.cancel(id),
+          range: (key, offset, length) => held.range(key, offset, length),
           close() {}
         };
       }
@@ -405,6 +435,27 @@
         throw err;
       }
       return session;
+    }
+
+    /**
+     * Plays a file in a <video> element while it downloads, including seeking.
+     * The browser must be able to decode the format (MP4 with H.264, or WebM).
+     */
+    async play(video, provider, item, options = {}) {
+      await useWorker(options.worker || './dblockbuster-sw.js');
+      const session = await this.open(provider);
+      const id = newId();
+      players.set(id, (start, length) => session.range(item.key, start, length));
+      const type = TYPES[item.format] || 'video/mp4';
+      video.src = new URL(`dblockbuster-stream/${id}?type=${encodeURIComponent(type)}`, root.location.href).href;
+      return {
+        stop() {
+          if (!players.delete(id)) return;
+          video.removeAttribute('src');
+          video.load();
+          session.close();
+        }
+      };
     }
 
     /** Asks every provider what it has; returns the ones offering the title. */
