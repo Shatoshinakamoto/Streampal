@@ -98,6 +98,127 @@ async function tmdbFetch(endpoint, params) {
   }
 }
 
+// ===== USER PREFERENCES =====
+
+var UserPreferences = (function() {
+  var STORAGE_KEY = 'streampal-preferences';
+  var defaults = {
+    preferredQuality: 'auto',
+    preferredServer: 0,
+    autoplay: true,
+    autoContinue: true,
+    subtitleLanguage: 'en',
+    theme: 'dark',
+    defaultGateways: [],
+    notifications: true
+  };
+
+  function loadAll() {
+    try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')); }
+    catch (e) { return Object.assign({}, defaults); }
+  }
+
+  function saveAll(prefs) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch (e) {}
+  }
+
+  return {
+    get: function(key, fallback) {
+      var prefs = loadAll();
+      return prefs[key] !== undefined ? prefs[key] : (fallback !== undefined ? fallback : defaults[key]);
+    },
+    set: function(key, value) {
+      var prefs = loadAll();
+      prefs[key] = value;
+      saveAll(prefs);
+    },
+    getAll: function() { return loadAll(); },
+    reset: function() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    },
+    exportJSON: function() {
+      return JSON.stringify(loadAll(), null, 2);
+    },
+    importJSON: function(json) {
+      try {
+        var imported = JSON.parse(json);
+        if (typeof imported !== 'object' || imported === null) return false;
+        var merged = Object.assign({}, defaults);
+        Object.keys(defaults).forEach(function(k) {
+          if (imported[k] !== undefined) merged[k] = imported[k];
+        });
+        saveAll(merged);
+        return true;
+      } catch (e) { return false; }
+    },
+    defaults: defaults
+  };
+})();
+
+function applyPreferences() {
+  var prefs = UserPreferences.getAll();
+  if (prefs.preferredServer >= 0 && prefs.preferredServer < SERVERS.length) {
+    currentServer = prefs.preferredServer;
+  }
+  if (prefs.theme === 'light') {
+    document.body.classList.add('light-theme');
+  } else {
+    document.body.classList.remove('light-theme');
+  }
+}
+
+// ===== PWA INSTALL PROMPT =====
+
+var _deferredInstallPrompt = null;
+var _pwaInstalled = false;
+
+function initPWAInstallPrompt() {
+  window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    var dismissed = localStorage.getItem('streampal-install-dismissed');
+    if (dismissed) {
+      var dismissedAt = parseInt(dismissed);
+      if (Date.now() - dismissedAt < 7 * 24 * 60 * 60 * 1000) return;
+    }
+    _deferredInstallPrompt = e;
+    showInstallBanner();
+  });
+
+  window.addEventListener('appinstalled', function() {
+    _pwaInstalled = true;
+    _deferredInstallPrompt = null;
+    hideInstallBanner();
+  });
+}
+
+function showInstallBanner() {
+  var banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.add('visible');
+}
+
+function hideInstallBanner() {
+  var banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.remove('visible');
+}
+
+function triggerPWAInstall() {
+  if (!_deferredInstallPrompt) return;
+  _deferredInstallPrompt.prompt();
+  _deferredInstallPrompt.userChoice.then(function(result) {
+    if (result.outcome === 'dismissed') {
+      localStorage.setItem('streampal-install-dismissed', String(Date.now()));
+    }
+    _deferredInstallPrompt = null;
+    hideInstallBanner();
+  });
+}
+
+function dismissInstallBanner() {
+  localStorage.setItem('streampal-install-dismissed', String(Date.now()));
+  _deferredInstallPrompt = null;
+  hideInstallBanner();
+}
+
 // ===== SPA ROUTER =====
 
 function navigate(page, data) {
@@ -137,6 +258,7 @@ function navigate(page, data) {
   if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); fetchNodeRoles(); initCatalogSearch(); }
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch' && !sameWatch) loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp, data.resume);
+  if (page === 'settings') initSettingsPage();
   if (page === 'moderation' && window.renderModeration) window.renderModeration();
   if ((page === 'mylist' || page === 'history') && window.renderListTools) window.renderListTools(page);
 
@@ -3423,7 +3545,7 @@ function parseHash() {
     if (parts.length >= 5) data.episode = parseInt(parts[4]);
     return { page: 'watch', data: data };
   }
-  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq', 'moderation', 'watch'].indexOf(page) >= 0) {
+  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq', 'moderation', 'watch', 'settings'].indexOf(page) >= 0) {
     return { page: page };
   }
   return null;
@@ -3436,10 +3558,133 @@ function handleHashChange() {
   }
 }
 
+// ===== SETTINGS PAGE =====
+
+function initSettingsPage() {
+  var prefs = UserPreferences.getAll();
+
+  var qualitySelect = document.getElementById('pref-quality');
+  if (qualitySelect) {
+    qualitySelect.value = prefs.preferredQuality;
+    qualitySelect.addEventListener('change', function() {
+      UserPreferences.set('preferredQuality', this.value);
+    });
+  }
+
+  var serverSelect = document.getElementById('pref-server');
+  if (serverSelect) {
+    serverSelect.innerHTML = SERVERS.map(function(s, i) {
+      return '<option value="' + i + '"' + (i === prefs.preferredServer ? ' selected' : '') + '>' + escapeHtml(s.name) + '</option>';
+    }).join('');
+    serverSelect.addEventListener('change', function() {
+      var idx = parseInt(this.value);
+      UserPreferences.set('preferredServer', idx);
+      currentServer = idx;
+      localStorage.setItem('preferred-server', idx);
+      updateSettingsRadio();
+    });
+  }
+
+  var autoplayToggle = document.getElementById('pref-autoplay');
+  if (autoplayToggle) {
+    autoplayToggle.checked = prefs.autoplay;
+    autoplayToggle.addEventListener('change', function() {
+      UserPreferences.set('autoplay', this.checked);
+    });
+  }
+
+  var autoContinueToggle = document.getElementById('pref-auto-continue');
+  if (autoContinueToggle) {
+    autoContinueToggle.checked = prefs.autoContinue;
+    autoContinueToggle.addEventListener('change', function() {
+      UserPreferences.set('autoContinue', this.checked);
+      setAutoContinue(this.checked);
+    });
+  }
+
+  var subtitleSelect = document.getElementById('pref-subtitle-lang');
+  if (subtitleSelect) {
+    subtitleSelect.value = prefs.subtitleLanguage;
+    subtitleSelect.addEventListener('change', function() {
+      UserPreferences.set('subtitleLanguage', this.value);
+    });
+  }
+
+  var themeToggle = document.getElementById('pref-theme');
+  if (themeToggle) {
+    themeToggle.checked = prefs.theme === 'light';
+    themeToggle.addEventListener('change', function() {
+      var theme = this.checked ? 'light' : 'dark';
+      UserPreferences.set('theme', theme);
+      if (theme === 'light') document.body.classList.add('light-theme');
+      else document.body.classList.remove('light-theme');
+    });
+  }
+
+  var notifToggle = document.getElementById('pref-notifications');
+  if (notifToggle) {
+    notifToggle.checked = prefs.notifications;
+    notifToggle.addEventListener('change', function() {
+      UserPreferences.set('notifications', this.checked);
+    });
+  }
+
+  var resetBtn = document.getElementById('pref-reset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function() {
+      UserPreferences.reset();
+      applyPreferences();
+      initSettingsPage();
+      showToast('Preferences reset to defaults');
+    });
+  }
+
+  var exportBtn = document.getElementById('pref-export');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', function() {
+      var json = UserPreferences.exportJSON();
+      var blob = new Blob([json], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'streampal-settings.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Settings exported');
+    });
+  }
+
+  var importBtn = document.getElementById('pref-import');
+  if (importBtn) {
+    importBtn.addEventListener('click', function() {
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      input.addEventListener('change', function() {
+        if (!this.files.length) return;
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          if (UserPreferences.importJSON(e.target.result)) {
+            applyPreferences();
+            initSettingsPage();
+            showToast('Settings imported');
+          } else {
+            showToast('Invalid settings file');
+          }
+        };
+        reader.readAsText(this.files[0]);
+      });
+      input.click();
+    });
+  }
+}
+
 // ===== INIT =====
 
 document.addEventListener('DOMContentLoaded', function() {
-  // Restore server
+  // Apply saved preferences
+  applyPreferences();
+
+  // Restore server (also from preferences)
   var savedServer = localStorage.getItem('preferred-server');
   if (savedServer !== null) currentServer = parseInt(savedServer);
   updateSettingsRadio();
@@ -3680,4 +3925,11 @@ document.addEventListener('DOMContentLoaded', function() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('pwabuilder-sw.js').catch(function() {});
   }
+
+  // PWA install prompt
+  initPWAInstallPrompt();
+  var installBtn = document.getElementById('pwa-install-btn');
+  if (installBtn) installBtn.addEventListener('click', triggerPWAInstall);
+  var installDismiss = document.getElementById('pwa-install-dismiss');
+  if (installDismiss) installDismiss.addEventListener('click', dismissInstallBanner);
 });

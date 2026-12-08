@@ -35,6 +35,7 @@
         <a href="#" class="nav-link" data-page="mylist">My List</a>
         <a href="#" class="nav-link" data-page="history">History</a>
         <a href="#" class="nav-link" data-page="dblockbuster">DBlockbuster</a>
+        <a href="#" class="nav-link" data-page="settings">Settings</a>
         <a href="#" class="nav-link" data-page="faq">FAQ</a>
       </div>
     </div>
@@ -96,6 +97,13 @@
       </button>
     </div>
     <div id="search-results" class="content-grid"></div>
+  </div>
+
+  <!-- PWA Install Banner -->
+  <div id="pwa-install-banner" class="pwa-install-banner">
+    <span class="pwa-install-text">Install Streampal for a better experience</span>
+    <button id="pwa-install-btn" class="pwa-install-action">Install</button>
+    <button id="pwa-install-dismiss" class="pwa-install-close" aria-label="Dismiss">&times;</button>
   </div>
 
   <!-- Main Content -->
@@ -731,6 +739,88 @@
         <h2>Legal &amp; Disclaimer</h2>
         <p>DBlockbuster is a protocol and tool for decentralized content distribution. The DBlockbuster project and StreamPal do not host, store, upload, or distribute any media content. All content is served by independent volunteer providers. Providers are solely responsible for ensuring their content complies with applicable copyright and intellectual property laws in their jurisdiction.</p>
         <p>Users accessing content via the DBlockbuster P2P network do so at their own discretion. For DMCA takedown requests, contact the network administrators through the admin dashboard. Reports can also be submitted via the Report button on any content page.</p>
+      </div>
+    </section>
+
+    <!-- Settings Page -->
+    <section data-page="settings">
+      <div class="page-header">
+        <h1>Settings</h1>
+      </div>
+      <div class="settings-page-grid">
+        <div class="settings-card">
+          <h3>Playback</h3>
+          <div class="settings-field">
+            <label for="pref-quality">Preferred Quality</label>
+            <select id="pref-quality">
+              <option value="auto">Auto</option>
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+              <option value="4k">4K</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label for="pref-server">Preferred Server</label>
+            <select id="pref-server"></select>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-autoplay" checked>
+              <span class="toggle-slider"></span>
+              Autoplay next episode
+            </label>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-auto-continue" checked>
+              <span class="toggle-slider"></span>
+              Auto-continue where you left off
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Display</h3>
+          <div class="settings-field">
+            <label for="pref-subtitle-lang">Subtitle Language</label>
+            <select id="pref-subtitle-lang">
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+              <option value="de">German</option>
+              <option value="pt">Portuguese</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="zh">Chinese</option>
+              <option value="ar">Arabic</option>
+              <option value="hi">Hindi</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-theme">
+              <span class="toggle-slider"></span>
+              Light theme
+            </label>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-notifications" checked>
+              <span class="toggle-slider"></span>
+              Enable notifications
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Data</h3>
+          <div class="settings-actions">
+            <button id="pref-export" class="settings-action-btn">Export Settings</button>
+            <button id="pref-import" class="settings-action-btn">Import Settings</button>
+            <button id="pref-reset" class="settings-action-btn settings-action-danger">Reset to Defaults</button>
+          </div>
+        </div>
       </div>
     </section>
 

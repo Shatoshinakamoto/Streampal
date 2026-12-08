@@ -2836,3 +2836,69 @@ body.has-mini-player { padding-bottom: 230px; }
   font-family: inherit; font-size: 0.8rem; color: #e2e8f0;
 }
 .shortcut-row span { flex: 1; }
+
+/* PWA Install Banner */
+.pwa-install-banner {
+  display: none; align-items: center; justify-content: center; gap: 12px;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10000;
+  padding: 10px 20px; background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff; font-size: 0.9rem; transform: translateY(-100%);
+  transition: transform 0.3s ease;
+}
+.pwa-install-banner.visible { display: flex; transform: translateY(0); }
+.pwa-install-action {
+  padding: 6px 18px; background: #fff; color: #6366f1;
+  border: none; border-radius: 6px; font-weight: 600;
+  cursor: pointer; font-size: 0.85rem;
+}
+.pwa-install-action:hover { background: #e0e7ff; }
+.pwa-install-close {
+  background: none; border: none; color: #fff; font-size: 1.3rem;
+  cursor: pointer; padding: 0 4px; opacity: 0.8;
+}
+.pwa-install-close:hover { opacity: 1; }
+
+/* Settings Page */
+.settings-page-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 20px; padding: 20px 0;
+}
+.settings-card {
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px; padding: 24px;
+}
+.settings-card h3 {
+  margin: 0 0 16px; font-size: 1.1rem; font-weight: 600; color: #e2e8f0;
+}
+.settings-field { margin-bottom: 16px; }
+.settings-field label:not(.toggle-label) {
+  display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;
+}
+.settings-field select {
+  width: 100%; padding: 8px 12px; background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
+  color: #e2e8f0; font-size: 0.9rem; outline: none;
+}
+.settings-field select:focus { border-color: #6366f1; }
+.settings-actions { display: flex; flex-direction: column; gap: 10px; }
+.settings-action-btn {
+  padding: 10px 16px; background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
+  color: #e2e8f0; font-size: 0.9rem; cursor: pointer; text-align: center;
+  transition: background 0.15s;
+}
+.settings-action-btn:hover { background: rgba(255,255,255,.1); }
+.settings-action-danger { color: #ef4444; border-color: rgba(239,68,68,.3); }
+.settings-action-danger:hover { background: rgba(239,68,68,.1); }
+
+/* Light Theme */
+.light-theme { background: #f8fafc; color: #1e293b; }
+.light-theme nav { background: #fff; border-bottom: 1px solid #e2e8f0; }
+.light-theme .nav-link { color: #64748b; }
+.light-theme .nav-link.active { color: #6366f1; }
+.light-theme .settings-card { background: #fff; border-color: #e2e8f0; }
+.light-theme .settings-card h3 { color: #1e293b; }
+.light-theme .settings-field select { background: #f1f5f9; border-color: #e2e8f0; color: #1e293b; }
+.light-theme .settings-action-btn { background: #f1f5f9; border-color: #e2e8f0; color: #1e293b; }
+.light-theme .content-card { background: #fff; }
+.light-theme .page-header h1 { color: #1e293b; }
