@@ -35,6 +35,7 @@
         <a href="#" class="nav-link" data-page="mylist">My List</a>
         <a href="#" class="nav-link" data-page="history">History</a>
         <a href="#" class="nav-link" data-page="dblockbuster">DBlockbuster</a>
+        <a href="#" class="nav-link" data-page="settings">Settings</a>
         <a href="#" class="nav-link" data-page="faq">FAQ</a>
       </div>
     </div>
@@ -98,6 +99,13 @@
     <div id="search-results" class="content-grid"></div>
   </div>
 
+  <!-- PWA Install Banner -->
+  <div id="pwa-install-banner" class="pwa-install-banner">
+    <span class="pwa-install-text">Install Streampal for a better experience</span>
+    <button id="pwa-install-btn" class="pwa-install-action">Install</button>
+    <button id="pwa-install-dismiss" class="pwa-install-close" aria-label="Dismiss">&times;</button>
+  </div>
+
   <!-- Main Content -->
   <main id="app" role="main">
 
@@ -114,6 +122,15 @@
             </button>
             <button class="btn-mylist">+ My List</button>
           </div>
+        </div>
+      </div>
+
+      <div id="carousel-continue" class="carousel-section hidden">
+        <h2>Continue Watching</h2>
+        <div class="carousel-wrapper">
+          <button class="scroll-btn scroll-left" aria-label="Scroll left">&lsaquo;</button>
+          <div class="carousel-track"></div>
+          <button class="scroll-btn scroll-right" aria-label="Scroll right">&rsaquo;</button>
         </div>
       </div>
 
@@ -580,11 +597,61 @@
       </div>
 
       <div class="db-section">
+        <h2>Node Role Distribution</h2>
+        <p class="db-hint">Breakdown of active node types across all connected gateways.</p>
+        <div id="db-node-roles" class="db-node-roles">
+          <div class="db-role-bars" id="db-role-bars"></div>
+          <div class="db-role-grid" id="db-role-grid">
+            <div class="db-role-card"><span class="db-role-icon" style="background:#7c3aed"></span><span class="db-role-name">Gateways</span><span class="db-role-count" id="db-role-gateway">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#3fb950"></span><span class="db-role-name">Providers</span><span class="db-role-count" id="db-role-provider">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#58a6ff"></span><span class="db-role-name">STUN</span><span class="db-role-count" id="db-role-stun">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#f0883e"></span><span class="db-role-name">TURN</span><span class="db-role-count" id="db-role-turn">0</span></div>
+            <div class="db-role-card"><span class="db-role-icon" style="background:#8b949e"></span><span class="db-role-name">Relay</span><span class="db-role-count" id="db-role-relay">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Content Catalog</h2>
+        <p class="db-hint">Browse all content registered on the network. Data is fetched from the gateway API.</p>
+        <div class="p2p-search-bar">
+          <input type="text" id="db-catalog-search" class="p2p-search-input" placeholder="Filter catalog by title or ID..." autocomplete="off">
+        </div>
+        <div id="db-catalog-grid" class="db-catalog-grid">
+          <div class="rp-empty">Connect to a gateway to browse the catalog</div>
+        </div>
+      </div>
+
+      <div class="db-section">
         <h2>Search P2P Network</h2>
         <div class="p2p-search-bar">
           <input type="text" id="p2p-search-input" class="p2p-search-input" placeholder="Search for titles on the P2P network..." autocomplete="off">
         </div>
         <div id="p2p-search-results" class="p2p-search-results hidden"></div>
+      </div>
+
+      <div class="db-section">
+        <h2>Provider Directory</h2>
+        <p class="db-hint">Active providers on the network with their content and connection status.</p>
+        <div id="db-provider-directory" class="db-provider-directory">
+          <div class="rp-empty">Connect to a gateway to see providers</div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Active Connections</h2>
+        <p class="db-hint">Live peer-to-peer connections with quality metrics.</p>
+        <div id="db-active-connections" class="db-active-connections">
+          <div class="rp-empty">No active peer connections</div>
+        </div>
+      </div>
+
+      <div class="db-section">
+        <h2>Provider Trust Scores</h2>
+        <p class="db-hint">Reputation scores based on delivery success, uptime consistency, and quality. <span class="trust-legend"><span class="trust-dot trust-high"></span>&gt;70 <span class="trust-dot trust-medium"></span>40-70 <span class="trust-dot trust-low"></span>&lt;40</span></p>
+        <div id="db-trust-scores" class="db-trust-scores">
+          <div class="rp-empty">No provider reputation data yet. Watch content to build trust scores.</div>
+        </div>
       </div>
 
       <div class="db-section">
@@ -680,6 +747,88 @@
         <h2>Legal &amp; Disclaimer</h2>
         <p>DBlockbuster is a protocol and tool for decentralized content distribution. The DBlockbuster project and StreamPal do not host, store, upload, or distribute any media content. All content is served by independent volunteer providers. Providers are solely responsible for ensuring their content complies with applicable copyright and intellectual property laws in their jurisdiction.</p>
         <p>Users accessing content via the DBlockbuster P2P network do so at their own discretion. For DMCA takedown requests, contact the network administrators through the admin dashboard. Reports can also be submitted via the Report button on any content page.</p>
+      </div>
+    </section>
+
+    <!-- Settings Page -->
+    <section data-page="settings">
+      <div class="page-header">
+        <h1>Settings</h1>
+      </div>
+      <div class="settings-page-grid">
+        <div class="settings-card">
+          <h3>Playback</h3>
+          <div class="settings-field">
+            <label for="pref-quality">Preferred Quality</label>
+            <select id="pref-quality">
+              <option value="auto">Auto</option>
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+              <option value="4k">4K</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label for="pref-server">Preferred Server</label>
+            <select id="pref-server"></select>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-autoplay" checked>
+              <span class="toggle-slider"></span>
+              Autoplay next episode
+            </label>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-auto-continue" checked>
+              <span class="toggle-slider"></span>
+              Auto-continue where you left off
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Display</h3>
+          <div class="settings-field">
+            <label for="pref-subtitle-lang">Subtitle Language</label>
+            <select id="pref-subtitle-lang">
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="fr">French</option>
+              <option value="de">German</option>
+              <option value="pt">Portuguese</option>
+              <option value="ja">Japanese</option>
+              <option value="ko">Korean</option>
+              <option value="zh">Chinese</option>
+              <option value="ar">Arabic</option>
+              <option value="hi">Hindi</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-theme">
+              <span class="toggle-slider"></span>
+              Light theme
+            </label>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label">
+              <input type="checkbox" id="pref-notifications" checked>
+              <span class="toggle-slider"></span>
+              Enable notifications
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Data</h3>
+          <div class="settings-actions">
+            <button id="pref-export" class="settings-action-btn">Export Settings</button>
+            <button id="pref-import" class="settings-action-btn">Import Settings</button>
+            <button id="pref-reset" class="settings-action-btn settings-action-danger">Reset to Defaults</button>
+          </div>
+        </div>
       </div>
     </section>
 

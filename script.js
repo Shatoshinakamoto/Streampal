@@ -81,9 +81,142 @@ async function tmdbFetch(endpoint, params) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
     }
   }
-  const res = await fetch(url, { headers: { accept: 'application/json', authorization: TMDB_TOKEN } });
-  if (!res.ok) throw new Error('TMDB ' + res.status);
-  return res.json();
+  var attempts = 0;
+  while (true) {
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/json', authorization: TMDB_TOKEN } });
+      if (!res.ok) throw new Error('TMDB ' + res.status);
+      return res.json();
+    } catch (err) {
+      attempts++;
+      if (attempts >= 2) {
+        if (typeof showToast === 'function') showToast('Could not reach TMDB. Check your connection.');
+        throw err;
+      }
+      await new Promise(function(r) { setTimeout(r, 2000); });
+    }
+  }
+}
+
+// ===== USER PREFERENCES =====
+
+var UserPreferences = (function() {
+  var STORAGE_KEY = 'streampal-preferences';
+  var defaults = {
+    preferredQuality: 'auto',
+    preferredServer: 0,
+    autoplay: true,
+    autoContinue: true,
+    subtitleLanguage: 'en',
+    theme: 'dark',
+    defaultGateways: [],
+    notifications: true
+  };
+
+  function loadAll() {
+    try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')); }
+    catch (e) { return Object.assign({}, defaults); }
+  }
+
+  function saveAll(prefs) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch (e) {}
+  }
+
+  return {
+    get: function(key, fallback) {
+      var prefs = loadAll();
+      return prefs[key] !== undefined ? prefs[key] : (fallback !== undefined ? fallback : defaults[key]);
+    },
+    set: function(key, value) {
+      var prefs = loadAll();
+      prefs[key] = value;
+      saveAll(prefs);
+    },
+    getAll: function() { return loadAll(); },
+    reset: function() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    },
+    exportJSON: function() {
+      return JSON.stringify(loadAll(), null, 2);
+    },
+    importJSON: function(json) {
+      try {
+        var imported = JSON.parse(json);
+        if (typeof imported !== 'object' || imported === null) return false;
+        var merged = Object.assign({}, defaults);
+        Object.keys(defaults).forEach(function(k) {
+          if (imported[k] !== undefined) merged[k] = imported[k];
+        });
+        saveAll(merged);
+        return true;
+      } catch (e) { return false; }
+    },
+    defaults: defaults
+  };
+})();
+
+function applyPreferences() {
+  var prefs = UserPreferences.getAll();
+  if (prefs.preferredServer >= 0 && prefs.preferredServer < SERVERS.length) {
+    currentServer = prefs.preferredServer;
+  }
+  if (prefs.theme === 'light') {
+    document.body.classList.add('light-theme');
+  } else {
+    document.body.classList.remove('light-theme');
+  }
+}
+
+// ===== PWA INSTALL PROMPT =====
+
+var _deferredInstallPrompt = null;
+var _pwaInstalled = false;
+
+function initPWAInstallPrompt() {
+  window.addEventListener('beforeinstallprompt', function(e) {
+    e.preventDefault();
+    var dismissed = localStorage.getItem('streampal-install-dismissed');
+    if (dismissed) {
+      var dismissedAt = parseInt(dismissed);
+      if (Date.now() - dismissedAt < 7 * 24 * 60 * 60 * 1000) return;
+    }
+    _deferredInstallPrompt = e;
+    showInstallBanner();
+  });
+
+  window.addEventListener('appinstalled', function() {
+    _pwaInstalled = true;
+    _deferredInstallPrompt = null;
+    hideInstallBanner();
+  });
+}
+
+function showInstallBanner() {
+  var banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.add('visible');
+}
+
+function hideInstallBanner() {
+  var banner = document.getElementById('pwa-install-banner');
+  if (banner) banner.classList.remove('visible');
+}
+
+function triggerPWAInstall() {
+  if (!_deferredInstallPrompt) return;
+  _deferredInstallPrompt.prompt();
+  _deferredInstallPrompt.userChoice.then(function(result) {
+    if (result.outcome === 'dismissed') {
+      localStorage.setItem('streampal-install-dismissed', String(Date.now()));
+    }
+    _deferredInstallPrompt = null;
+    hideInstallBanner();
+  });
+}
+
+function dismissInstallBanner() {
+  localStorage.setItem('streampal-install-dismissed', String(Date.now()));
+  _deferredInstallPrompt = null;
+  hideInstallBanner();
 }
 
 // ===== SPA ROUTER =====
@@ -122,9 +255,10 @@ function navigate(page, data) {
   if (page === 'mylist') loadMyList();
   if (page === 'history') loadHistory();
   if (page === 'faq') initFaq();
-  if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); }
+  if (page === 'dblockbuster') { initDBlockbuster(); updateNetworkDashboard(); updateBandwidthDisplay(); renderRecentProviders(); renderViewingStats(); fetchNodeRoles(); initCatalogSearch(); }
   if (page === 'detail') loadDetail(data.id, data.type);
   if (page === 'watch' && !sameWatch) loadWatch(data.id, data.type, data.season, data.episode, data.resumeTimestamp, data.resume);
+  if (page === 'settings') initSettingsPage();
   if (page === 'moderation' && window.renderModeration) window.renderModeration();
   if ((page === 'mylist' || page === 'history') && window.renderListTools) window.renderListTools(page);
 
@@ -146,6 +280,7 @@ async function loadHome() {
       setHeroBanner(hero);
     }
     populateCarousel('carousel-trending', trending.results);
+    loadContinueWatching();
 
     var results = await Promise.all([
       tmdbFetch('/movie/popular'),
@@ -168,6 +303,49 @@ async function loadHome() {
   }
 
   showLoading(false);
+}
+
+function loadContinueWatching() {
+  var section = document.getElementById('carousel-continue');
+  var track = section ? section.querySelector('.carousel-track') : null;
+  if (!track) return;
+  var history = [];
+  try { history = JSON.parse(localStorage.getItem('streampal-history') || '[]'); } catch (e) {}
+  var states = getWatchStates();
+  var items = history.filter(function(h) {
+    var key = (h.type || 'movie') + ':' + h.id;
+    var state = states[key];
+    return state && state.timestamp > 30 && !state.finished;
+  }).slice(0, 20);
+  if (items.length === 0) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+  track.innerHTML = '';
+  items.forEach(function(h) {
+    var card = document.createElement('div');
+    card.className = 'card continue-card';
+    var poster = h.poster_path ? IMG_BASE + '/w342' + h.poster_path : 'assets/logos/TabLogo.png';
+    var key = (h.type || 'movie') + ':' + h.id;
+    var state = states[key];
+    var progress = state.duration ? Math.min(100, Math.round((state.timestamp / state.duration) * 100)) : 0;
+    var label = h.type === 'tv' && state.season ? 'S' + state.season + ' E' + state.episode : '';
+    card.innerHTML =
+      '<div class="continue-poster-wrap">' +
+        '<img src="' + poster + '" alt="' + escapeHtml(h.title) + '" loading="lazy">' +
+        '<div class="continue-progress"><div class="continue-bar" style="width:' + progress + '%"></div></div>' +
+      '</div>' +
+      '<div class="card-info">' +
+        '<div class="card-title">' + escapeHtml(h.title) + '</div>' +
+        (label ? '<div class="card-meta">' + label + '</div>' : '') +
+      '</div>';
+    card.onclick = function() {
+      var data = { id: h.id, type: h.type, resume: true };
+      if (h.type === 'tv' && state.season) { data.season = state.season; data.episode = state.episode; }
+      if (state.timestamp > 30 && !state.finished) data.resumeTimestamp = state.timestamp;
+      navigate('watch', data);
+    };
+    track.appendChild(card);
+  });
+  initScrollButtons();
 }
 
 function setHeroBanner(item) {
@@ -1185,6 +1363,19 @@ function handleKeyboardShortcuts(e) {
   var isP2P = p2pVideo && !document.getElementById('p2p-player').classList.contains('hidden');
   if (!isP2P) return;
 
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+    e.preventDefault();
+    toggleShortcutHelp();
+    return;
+  }
+  if (e.key === 'Escape') {
+    var helpModal = document.getElementById('shortcut-help-modal');
+    if (helpModal && !helpModal.classList.contains('hidden')) {
+      helpModal.classList.add('hidden');
+      return;
+    }
+  }
+
   switch (e.key) {
     case ' ':
     case 'k':
@@ -1236,6 +1427,76 @@ function handleKeyboardShortcuts(e) {
       e.preventDefault();
       toggleMiniPlayer();
       break;
+  }
+}
+
+function toggleShortcutHelp() {
+  var modal = document.getElementById('shortcut-help-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'shortcut-help-modal';
+    modal.className = 'shortcut-help-modal';
+    modal.innerHTML =
+      '<div class="shortcut-help-backdrop"></div>' +
+      '<div class="shortcut-help-content">' +
+        '<div class="shortcut-help-header"><h3>Keyboard Shortcuts</h3>' +
+        '<button class="shortcut-help-close" aria-label="Close">&times;</button></div>' +
+        '<div class="shortcut-help-grid">' +
+          '<div class="shortcut-row"><kbd>Space</kbd> / <kbd>K</kbd><span>Play / Pause</span></div>' +
+          '<div class="shortcut-row"><kbd>&larr;</kbd><span>Rewind 10s</span></div>' +
+          '<div class="shortcut-row"><kbd>&rarr;</kbd><span>Forward 10s</span></div>' +
+          '<div class="shortcut-row"><kbd>&uarr;</kbd><span>Volume up</span></div>' +
+          '<div class="shortcut-row"><kbd>&darr;</kbd><span>Volume down</span></div>' +
+          '<div class="shortcut-row"><kbd>F</kbd><span>Fullscreen</span></div>' +
+          '<div class="shortcut-row"><kbd>M</kbd><span>Mute / Unmute</span></div>' +
+          '<div class="shortcut-row"><kbd>N</kbd><span>Next episode</span></div>' +
+          '<div class="shortcut-row"><kbd>P</kbd><span>Picture-in-Picture</span></div>' +
+          '<div class="shortcut-row"><kbd>S</kbd><span>Cycle speed</span></div>' +
+          '<div class="shortcut-row"><kbd>T</kbd><span>Theater mode</span></div>' +
+          '<div class="shortcut-row"><kbd>I</kbd><span>Mini player</span></div>' +
+          '<div class="shortcut-row"><kbd>?</kbd><span>This help</span></div>' +
+          '<div class="shortcut-row"><kbd>Esc</kbd><span>Close</span></div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    modal.querySelector('.shortcut-help-backdrop').addEventListener('click', function() {
+      modal.classList.add('hidden');
+    });
+    modal.querySelector('.shortcut-help-close').addEventListener('click', function() {
+      modal.classList.add('hidden');
+    });
+  } else {
+    modal.classList.toggle('hidden');
+  }
+}
+
+// ===== OFFLINE INDICATOR =====
+
+var _offlineBanner = null;
+
+function initOfflineIndicator() {
+  window.addEventListener('offline', function() {
+    showOfflineBanner(true);
+  });
+  window.addEventListener('online', function() {
+    showOfflineBanner(false);
+    showToast('Back online');
+  });
+  if (!navigator.onLine) showOfflineBanner(true);
+}
+
+function showOfflineBanner(offline) {
+  if (offline) {
+    if (!_offlineBanner) {
+      _offlineBanner = document.createElement('div');
+      _offlineBanner.id = 'offline-banner';
+      _offlineBanner.className = 'offline-banner';
+      _offlineBanner.textContent = 'You are offline. Some features may be unavailable.';
+      document.body.prepend(_offlineBanner);
+    }
+    _offlineBanner.classList.remove('hidden');
+  } else {
+    if (_offlineBanner) _offlineBanner.classList.add('hidden');
   }
 }
 
@@ -2665,9 +2926,12 @@ function renderGatewayList() {
 
   container.innerHTML = all.map(function(url, i) {
     var isDefault = i < defaults.length;
+    var safeUrl = escapeHtml(url);
     return '<li class="db-gw-item">' +
-      '<span class="db-gw-url">' + escapeHtml(url) + '</span>' +
-      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + escapeHtml(url) + '">Remove</button>') +
+      '<span class="db-gw-status-dot" id="gw-dot-' + i + '"><span class="ls-dot offline"></span></span>' +
+      '<span class="db-gw-url">' + safeUrl + '</span>' +
+      '<span class="db-gw-info" id="gw-info-' + i + '"></span>' +
+      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + safeUrl + '">Remove</button>') +
     '</li>';
   }).join('');
 
@@ -2678,6 +2942,199 @@ function renderGatewayList() {
       saveGateways(list);
       renderGatewayList();
     });
+  });
+
+  all.forEach(function(url, i) { probeGateway(url, i); });
+}
+
+function probeGateway(wsUrl, index) {
+  var httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+  fetch(httpBase + '/api/status', { mode: 'cors', signal: AbortSignal.timeout(5000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var dotEl = document.getElementById('gw-dot-' + index);
+      var infoEl = document.getElementById('gw-info-' + index);
+      if (dotEl) dotEl.innerHTML = '<span class="ls-dot online"></span>';
+      if (infoEl) infoEl.textContent = (data.providers || 0) + ' providers, ' + (data.viewers || data.clients || 0) + ' viewers';
+    })
+    .catch(function() {
+      var dotEl = document.getElementById('gw-dot-' + index);
+      var infoEl = document.getElementById('gw-info-' + index);
+      if (dotEl) dotEl.innerHTML = '<span class="ls-dot offline"></span>';
+      if (infoEl) infoEl.textContent = 'unreachable';
+    });
+}
+
+// ===== NODE ROLE DISTRIBUTION =====
+
+var _lastNodeData = [];
+var _lastProviderData = [];
+var _lastCatalogData = [];
+
+function fetchNodeRoles() {
+  var apiBase = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  var httpBase = apiBase.replace('/api/v1', '');
+
+  fetch(httpBase + '/api/v1/nodes', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var nodes = Array.isArray(data) ? data : (data.nodes || []);
+      _lastNodeData = nodes;
+      renderNodeRoles(nodes);
+    })
+    .catch(function() {});
+
+  fetch(httpBase + '/api/v1/providers', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var providers = Array.isArray(data) ? data : (data.providers || []);
+      _lastProviderData = providers;
+      renderProviderDirectory(providers);
+    })
+    .catch(function() {});
+
+  fetch(httpBase + '/api/v1/content', { mode: 'cors', signal: AbortSignal.timeout(8000) })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var content = Array.isArray(data) ? data : (data.content || data.catalog || []);
+      _lastCatalogData = content;
+      renderCatalog(content);
+    })
+    .catch(function() {});
+}
+
+function renderNodeRoles(nodes) {
+  var counts = { gateway: 0, provider: 0, stun: 0, turn: 0, relay: 0 };
+  nodes.forEach(function(n) {
+    var kind = (n.kind || n.role || n.type || '').toLowerCase();
+    if (kind === 'gateway' || kind === 'signaling') counts.gateway++;
+    else if (kind === 'stun') counts.stun++;
+    else if (kind === 'turn') counts.turn++;
+    else if (kind === 'relay') counts.relay++;
+    else counts.provider++;
+  });
+
+  var el = function(id) { return document.getElementById(id); };
+  var gwEl = el('db-role-gateway');
+  var provEl = el('db-role-provider');
+  var stunEl = el('db-role-stun');
+  var turnEl = el('db-role-turn');
+  var relayEl = el('db-role-relay');
+  if (gwEl) gwEl.textContent = counts.gateway;
+  if (provEl) provEl.textContent = counts.provider;
+  if (stunEl) stunEl.textContent = counts.stun;
+  if (turnEl) turnEl.textContent = counts.turn;
+  if (relayEl) relayEl.textContent = counts.relay;
+
+  var barsEl = el('db-role-bars');
+  if (!barsEl) return;
+  var total = counts.gateway + counts.provider + counts.stun + counts.turn + counts.relay;
+  if (total === 0) {
+    barsEl.innerHTML = '<div class="db-role-empty">No nodes detected</div>';
+    return;
+  }
+  var colors = { gateway: '#7c3aed', provider: '#3fb950', stun: '#58a6ff', turn: '#f0883e', relay: '#8b949e' };
+  barsEl.innerHTML = Object.keys(counts).map(function(role) {
+    var pct = Math.round((counts[role] / total) * 100);
+    if (pct === 0) return '';
+    return '<div class="db-role-bar-segment" style="width:' + pct + '%;background:' + colors[role] + '" title="' + role + ': ' + counts[role] + ' (' + pct + '%)"></div>';
+  }).join('');
+}
+
+// ===== PROVIDER DIRECTORY =====
+
+function renderProviderDirectory(providers) {
+  var container = document.getElementById('db-provider-directory');
+  if (!container) return;
+
+  if (!providers || providers.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No providers online</div>';
+    return;
+  }
+
+  container.innerHTML = providers.slice(0, 50).map(function(p) {
+    var id = p.peerId || p.id || p.username || 'unknown';
+    var shortId = id.length > 12 ? id.substring(0, 12) + '...' : id;
+    var caps = Array.isArray(p.capabilities) ? p.capabilities.join(', ') : '';
+    var domain = p.domain || '';
+    var contentCount = p.contentCount || p.content_count || '';
+    var blocked = isProviderBlocked(id) ? ' <span class="rp-blocked">blocked</span>' : '';
+
+    return '<div class="db-prov-card">' +
+      '<div class="db-prov-header">' +
+        '<span class="db-prov-id" title="' + escapeHtml(id) + '">' + escapeHtml(shortId) + '</span>' +
+        blocked +
+        (domain ? '<span class="db-prov-domain">' + escapeHtml(domain) + '</span>' : '') +
+      '</div>' +
+      (contentCount ? '<div class="db-prov-stat">' + contentCount + ' titles</div>' : '') +
+      (caps ? '<div class="db-prov-caps">' + escapeHtml(caps) + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
+// ===== CONTENT CATALOG =====
+
+function renderCatalog(content, filter) {
+  var container = document.getElementById('db-catalog-grid');
+  if (!container) return;
+
+  if (!content || content.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No content registered on the network</div>';
+    return;
+  }
+
+  var items = content;
+  if (filter) {
+    var q = filter.toLowerCase();
+    items = content.filter(function(c) {
+      var name = (c.name || c.title || c.Name || '').toLowerCase();
+      var id = String(c.id || c.Id || c.tmdbId || '');
+      return name.indexOf(q) >= 0 || id.indexOf(q) >= 0;
+    });
+  }
+
+  if (items.length === 0) {
+    container.innerHTML = '<div class="rp-empty">No matches found</div>';
+    return;
+  }
+
+  container.innerHTML = items.slice(0, 100).map(function(c) {
+    var name = c.name || c.Name || c.title || 'Unknown';
+    var type = (c.type || c.Type || 'movie').toLowerCase();
+    var id = c.id || c.Id || c.tmdbId || '';
+    var quality = c.quality || c.Quality || '';
+    var season = c.season || c.Season;
+    var episode = c.episode || c.Episode;
+    var badge = type === 'tv' ? 'TV' : 'Movie';
+    var extra = type === 'tv' && season ? ' S' + season + 'E' + episode : '';
+
+    return '<div class="db-cat-card" data-id="' + escapeHtml(String(id)) + '" data-type="' + escapeHtml(type) + '">' +
+      '<div class="db-cat-badge ' + (type === 'tv' ? 'db-cat-tv' : 'db-cat-movie') + '">' + badge + '</div>' +
+      '<div class="db-cat-title">' + escapeHtml(name) + extra + '</div>' +
+      '<div class="db-cat-meta">' +
+        'ID: ' + escapeHtml(String(id)) +
+        (quality ? ' &middot; ' + escapeHtml(quality) : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  container.querySelectorAll('.db-cat-card').forEach(function(card) {
+    card.addEventListener('click', function() {
+      var tmdbId = this.dataset.id;
+      var type = this.dataset.type;
+      if (tmdbId && window.showPage) {
+        window.showPage('watch');
+        if (window.fetchTMDB) window.fetchTMDB(tmdbId, type);
+      }
+    });
+  });
+}
+
+function initCatalogSearch() {
+  var input = document.getElementById('db-catalog-search');
+  if (!input) return;
+  input.addEventListener('input', function() {
+    renderCatalog(_lastCatalogData, this.value.trim());
   });
 }
 
@@ -2790,6 +3247,13 @@ function initDBlockbuster() {
       } else {
         dblockbusterConnect();
       }
+    });
+  }
+  var catalogSearch = document.getElementById('db-catalog-search');
+  if (catalogSearch && !catalogSearch._dbBound) {
+    catalogSearch._dbBound = true;
+    catalogSearch.addEventListener('input', function() {
+      renderCatalog(_lastCatalogData, this.value);
     });
   }
   updateDbUI();
@@ -2930,6 +3394,302 @@ function updateDbUI() {
   if (el) el.textContent = dblockbusterState.content;
   el = document.getElementById('db-viewers-count');
   if (el) el.textContent = dblockbusterState.viewers;
+  if (dblockbusterState.connected) {
+    fetchNodeRoles();
+  }
+}
+
+// ===== NODE ROLES, CATALOG & PROVIDER DIRECTORY =====
+
+var _lastCatalogData = [];
+
+function fetchNodeRoles() {
+  if (!dblockbusterState.connected) return;
+  var base = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  Promise.all([
+    fetch(base + '/nodes').then(function(r) { return r.ok ? r.json() : { nodes: [] }; }).catch(function() { return { nodes: [] }; }),
+    fetch(base + '/providers').then(function(r) { return r.ok ? r.json() : { providers: [] }; }).catch(function() { return { providers: [] }; }),
+    fetch(base + '/content').then(function(r) { return r.ok ? r.json() : { content: [] }; }).catch(function() { return { content: [] }; })
+  ]).then(function(results) {
+    var nodes = results[0].nodes || [];
+    var providers = results[1].providers || [];
+    var content = results[2].content || [];
+    renderNodeRoles(nodes);
+    renderProviderDirectory(providers);
+    _lastCatalogData = content;
+    var filter = document.getElementById('db-catalog-search');
+    renderCatalog(content, filter ? filter.value : '');
+    renderActiveConnections();
+    renderTrustScores();
+  });
+}
+
+function renderNodeRoles(nodes) {
+  var counts = { gateway: 0, provider: 0, stun: 0, turn: 0, relay: 0 };
+  nodes.forEach(function(n) {
+    var kind = (n.kind || n.type || 'provider').toLowerCase();
+    if (counts.hasOwnProperty(kind)) counts[kind]++;
+    else counts.provider++;
+  });
+  var total = Object.values(counts).reduce(function(a, b) { return a + b; }, 0) || 1;
+  var barsEl = document.getElementById('db-role-bars');
+  var gridEl = document.getElementById('db-role-grid');
+  if (!barsEl || !gridEl) return;
+  var keys = ['gateway', 'provider', 'stun', 'turn', 'relay'];
+  var labels = { gateway: 'Gateways', provider: 'Providers', stun: 'STUN', turn: 'TURN', relay: 'Relay' };
+  var barHtml = '';
+  var gridHtml = '';
+  keys.forEach(function(k) {
+    var pct = Math.max((counts[k] / total) * 100, counts[k] > 0 ? 8 : 0);
+    if (counts[k] > 0) {
+      barHtml += '<div class="db-role-bar-segment ' + k + '" style="width:' + pct + '%">' + counts[k] + '</div>';
+    }
+    gridHtml += '<div class="db-role-card"><span class="role-count">' + counts[k] + '</span><span class="role-label">' + labels[k] + '</span></div>';
+  });
+  if (!barHtml) barHtml = '<div class="db-role-bar-segment provider" style="width:100%">0</div>';
+  barsEl.innerHTML = barHtml;
+  gridEl.innerHTML = gridHtml;
+}
+
+function renderProviderDirectory(providers) {
+  var el = document.getElementById('db-provider-directory');
+  if (!el) return;
+  if (!providers.length) {
+    el.innerHTML = '<p class="db-hint">No providers currently online.</p>';
+    return;
+  }
+  el.innerHTML = providers.map(function(p) {
+    var id = (p.peerId || p.id || 'unknown').substring(0, 12);
+    var domain = p.meta && p.meta.domain ? p.meta.domain : '';
+    var contentCount = p.contentCount || p.titles || 0;
+    return '<div class="db-prov-card">' +
+      '<div class="prov-id">' + escapeHtml(id) + '...</div>' +
+      '<div class="prov-meta">' +
+        (domain ? '<span>Domain: ' + escapeHtml(domain) + '</span>' : '') +
+        '<span>Content: ' + contentCount + ' titles</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderCatalog(content, filter) {
+  var el = document.getElementById('db-catalog-grid');
+  if (!el) return;
+  if (!content.length) {
+    el.innerHTML = '<p class="db-hint">No content available. Connect to the network to browse.</p>';
+    return;
+  }
+  var filtered = content;
+  if (filter) {
+    var lower = filter.toLowerCase();
+    filtered = content.filter(function(c) {
+      return (c.title || '').toLowerCase().indexOf(lower) >= 0;
+    });
+  }
+  if (!filtered.length) {
+    el.innerHTML = '<p class="db-hint">No titles match "' + escapeHtml(filter) + '".</p>';
+    return;
+  }
+  el.innerHTML = filtered.slice(0, 60).map(function(c) {
+    var type = (c.type || 'movie').toLowerCase();
+    var badge = '<span class="db-cat-badge ' + (type === 'tv' ? 'tv' : 'movie') + '">' + (type === 'tv' ? 'TV' : 'Movie') + '</span>';
+    var year = c.year ? ' (' + c.year + ')' : '';
+    return '<div class="db-cat-card" data-tmdb="' + (c.tmdbId || '') + '" data-type="' + type + '">' +
+      '<div class="cat-title">' + escapeHtml(c.title || 'Unknown') + '</div>' +
+      '<div class="cat-meta">' + badge + year + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderActiveConnections() {
+  var el = document.getElementById('db-active-connections');
+  if (!el || !window.DBBNetwork) return;
+  var metrics = window.DBBNetwork.getAllConnectionMetrics();
+  if (!metrics || !metrics.length) {
+    el.innerHTML = '<div class="rp-empty">No active peer connections</div>';
+    return;
+  }
+  el.innerHTML = metrics.map(function(m) {
+    var shortId = m.peerId.length > 12 ? m.peerId.substring(0, 12) + '...' : m.peerId;
+    var typeLabel = m.connectionType === 'relayed' ? 'Relayed' : 'Direct P2P';
+    var elapsed = Math.round((Date.now() - m.connectedAt) / 1000);
+    var duration = elapsed > 60 ? Math.round(elapsed / 60) + 'm' : elapsed + 's';
+    var rxLabel = m.bytesReceived > 1048576 ? (m.bytesReceived / 1048576).toFixed(1) + ' MB' : Math.round(m.bytesReceived / 1024) + ' KB';
+    return '<div class="db-conn-card">' +
+      '<div class="db-conn-header">' +
+        '<span class="db-conn-id" title="' + escapeHtml(m.peerId) + '">' + escapeHtml(shortId) + '</span>' +
+        '<span class="db-conn-type ' + (m.connectionType === 'relayed' ? 'relayed' : 'direct') + '">' + typeLabel + '</span>' +
+      '</div>' +
+      '<div class="db-conn-stats">' +
+        (m.rtt ? '<span>RTT: ' + m.rtt + 'ms</span>' : '') +
+        '<span>Received: ' + rxLabel + '</span>' +
+        '<span>Duration: ' + duration + '</span>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// ===== PROVIDER REPUTATION =====
+
+var ProviderReputation = (function() {
+  var STORAGE_KEY = 'streampal-provider-reputation';
+  var DECAY_DAYS = 30;
+
+  function loadData() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveData(data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function ensurePeer(data, peerId) {
+    if (!data[peerId]) {
+      data[peerId] = { successes: [], failures: [], qualityScores: [] };
+    }
+    return data[peerId];
+  }
+
+  function decayWeight(timestamp) {
+    var ageMs = Date.now() - timestamp;
+    var ageDays = ageMs / 86400000;
+    if (ageDays <= 1) return 1.0;
+    if (ageDays > DECAY_DAYS) return 0.1;
+    return 1.0 - (0.9 * (ageDays / DECAY_DAYS));
+  }
+
+  function trimOldRecords(records, maxAge) {
+    var cutoff = Date.now() - (maxAge || DECAY_DAYS * 2) * 86400000;
+    return records.filter(function(r) { return (r.ts || r) > cutoff; });
+  }
+
+  function recordSuccess(peerId, quality) {
+    var data = loadData();
+    var peer = ensurePeer(data, peerId);
+    peer.successes.push({ ts: Date.now() });
+    if (typeof quality === 'number') peer.qualityScores.push({ ts: Date.now(), score: Math.min(100, Math.max(0, quality)) });
+    peer.successes = trimOldRecords(peer.successes);
+    peer.qualityScores = trimOldRecords(peer.qualityScores);
+    saveData(data);
+  }
+
+  function recordFailure(peerId, reason) {
+    var data = loadData();
+    var peer = ensurePeer(data, peerId);
+    peer.failures.push({ ts: Date.now(), reason: reason || 'unknown' });
+    peer.failures = trimOldRecords(peer.failures);
+    saveData(data);
+  }
+
+  function getScore(peerId) {
+    var data = loadData();
+    var peer = data[peerId];
+    if (!peer) return 50;
+
+    var totalSuccessWeight = 0;
+    var totalFailWeight = 0;
+    (peer.successes || []).forEach(function(r) { totalSuccessWeight += decayWeight(r.ts || r); });
+    (peer.failures || []).forEach(function(r) { totalFailWeight += decayWeight(r.ts || r); });
+
+    var totalWeight = totalSuccessWeight + totalFailWeight;
+    if (totalWeight === 0) return 50;
+
+    var successRatio = totalSuccessWeight / totalWeight;
+    var successScore = successRatio * 100;
+
+    var dayBuckets = {};
+    (peer.successes || []).forEach(function(r) {
+      var day = Math.floor((r.ts || r) / 86400000);
+      dayBuckets[day] = true;
+    });
+    var activeDays = Object.keys(dayBuckets).length;
+    var uptimeScore = Math.min(100, activeDays * 10);
+
+    var qualityEntries = peer.qualityScores || [];
+    var qualityScore = 50;
+    if (qualityEntries.length > 0) {
+      var totalQ = 0;
+      var totalQW = 0;
+      qualityEntries.forEach(function(q) {
+        var w = decayWeight(q.ts);
+        totalQ += q.score * w;
+        totalQW += w;
+      });
+      qualityScore = totalQW > 0 ? totalQ / totalQW : 50;
+    }
+
+    return Math.round(successScore * 0.6 + uptimeScore * 0.2 + qualityScore * 0.2);
+  }
+
+  function getTopProviders(limit) {
+    var data = loadData();
+    var peers = Object.keys(data).map(function(peerId) {
+      var score = getScore(peerId);
+      var peer = data[peerId];
+      var total = (peer.successes || []).length + (peer.failures || []).length;
+      var successRate = total > 0 ? Math.round(((peer.successes || []).length / total) * 100) : 0;
+      return { peerId: peerId, score: score, total: total, successRate: successRate };
+    });
+    peers.sort(function(a, b) { return b.score - a.score; });
+    return peers.slice(0, limit || 20);
+  }
+
+  function isLowTrust(peerId) {
+    return getScore(peerId) < 30;
+  }
+
+  function getAllScores() {
+    var data = loadData();
+    var result = {};
+    Object.keys(data).forEach(function(peerId) {
+      result[peerId] = getScore(peerId);
+    });
+    return result;
+  }
+
+  function reset() {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+
+  return {
+    recordSuccess: recordSuccess,
+    recordFailure: recordFailure,
+    getScore: getScore,
+    getTopProviders: getTopProviders,
+    isLowTrust: isLowTrust,
+    getAllScores: getAllScores,
+    reset: reset,
+    _loadData: loadData,
+    _decayWeight: decayWeight
+  };
+})();
+
+function renderTrustScores() {
+  var el = document.getElementById('db-trust-scores');
+  if (!el) return;
+  var providers = ProviderReputation.getTopProviders(20);
+  if (!providers.length) {
+    el.innerHTML = '<div class="rp-empty">No provider reputation data yet. Watch content to build trust scores.</div>';
+    return;
+  }
+  el.innerHTML = providers.map(function(p) {
+    var shortId = p.peerId.length > 12 ? p.peerId.substring(0, 12) + '...' : p.peerId;
+    var colorClass = p.score > 70 ? 'trust-high' : p.score >= 40 ? 'trust-medium' : 'trust-low';
+    var blocked = typeof isProviderBlocked === 'function' && isProviderBlocked(p.peerId);
+    var lowTrust = p.score < 30;
+    return '<div class="db-trust-card ' + colorClass + (blocked ? ' blocked' : '') + '">' +
+      '<div class="db-trust-header">' +
+        '<span class="db-trust-id" title="' + escapeHtml(p.peerId) + '">' + escapeHtml(shortId) + '</span>' +
+        '<span class="db-trust-score">' + p.score + '</span>' +
+      '</div>' +
+      '<div class="db-trust-bar"><div class="db-trust-fill" style="width:' + p.score + '%"></div></div>' +
+      '<div class="db-trust-stats">' +
+        '<span>' + p.total + ' interactions</span>' +
+        '<span>' + p.successRate + '% success</span>' +
+        (blocked ? '<span class="rp-blocked">blocked</span>' : '') +
+        (lowTrust && !blocked ? '<span class="trust-warn">low trust</span>' : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
 }
 
 // ===== HASH ROUTING =====
@@ -2949,7 +3709,7 @@ function parseHash() {
     if (parts.length >= 5) data.episode = parseInt(parts[4]);
     return { page: 'watch', data: data };
   }
-  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq', 'moderation', 'watch'].indexOf(page) >= 0) {
+  if (['home', 'movies', 'shows', 'mylist', 'history', 'dblockbuster', 'faq', 'moderation', 'watch', 'settings'].indexOf(page) >= 0) {
     return { page: page };
   }
   return null;
@@ -2962,10 +3722,133 @@ function handleHashChange() {
   }
 }
 
+// ===== SETTINGS PAGE =====
+
+function initSettingsPage() {
+  var prefs = UserPreferences.getAll();
+
+  var qualitySelect = document.getElementById('pref-quality');
+  if (qualitySelect) {
+    qualitySelect.value = prefs.preferredQuality;
+    qualitySelect.addEventListener('change', function() {
+      UserPreferences.set('preferredQuality', this.value);
+    });
+  }
+
+  var serverSelect = document.getElementById('pref-server');
+  if (serverSelect) {
+    serverSelect.innerHTML = SERVERS.map(function(s, i) {
+      return '<option value="' + i + '"' + (i === prefs.preferredServer ? ' selected' : '') + '>' + escapeHtml(s.name) + '</option>';
+    }).join('');
+    serverSelect.addEventListener('change', function() {
+      var idx = parseInt(this.value);
+      UserPreferences.set('preferredServer', idx);
+      currentServer = idx;
+      localStorage.setItem('preferred-server', idx);
+      updateSettingsRadio();
+    });
+  }
+
+  var autoplayToggle = document.getElementById('pref-autoplay');
+  if (autoplayToggle) {
+    autoplayToggle.checked = prefs.autoplay;
+    autoplayToggle.addEventListener('change', function() {
+      UserPreferences.set('autoplay', this.checked);
+    });
+  }
+
+  var autoContinueToggle = document.getElementById('pref-auto-continue');
+  if (autoContinueToggle) {
+    autoContinueToggle.checked = prefs.autoContinue;
+    autoContinueToggle.addEventListener('change', function() {
+      UserPreferences.set('autoContinue', this.checked);
+      setAutoContinue(this.checked);
+    });
+  }
+
+  var subtitleSelect = document.getElementById('pref-subtitle-lang');
+  if (subtitleSelect) {
+    subtitleSelect.value = prefs.subtitleLanguage;
+    subtitleSelect.addEventListener('change', function() {
+      UserPreferences.set('subtitleLanguage', this.value);
+    });
+  }
+
+  var themeToggle = document.getElementById('pref-theme');
+  if (themeToggle) {
+    themeToggle.checked = prefs.theme === 'light';
+    themeToggle.addEventListener('change', function() {
+      var theme = this.checked ? 'light' : 'dark';
+      UserPreferences.set('theme', theme);
+      if (theme === 'light') document.body.classList.add('light-theme');
+      else document.body.classList.remove('light-theme');
+    });
+  }
+
+  var notifToggle = document.getElementById('pref-notifications');
+  if (notifToggle) {
+    notifToggle.checked = prefs.notifications;
+    notifToggle.addEventListener('change', function() {
+      UserPreferences.set('notifications', this.checked);
+    });
+  }
+
+  var resetBtn = document.getElementById('pref-reset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function() {
+      UserPreferences.reset();
+      applyPreferences();
+      initSettingsPage();
+      showToast('Preferences reset to defaults');
+    });
+  }
+
+  var exportBtn = document.getElementById('pref-export');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', function() {
+      var json = UserPreferences.exportJSON();
+      var blob = new Blob([json], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'streampal-settings.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Settings exported');
+    });
+  }
+
+  var importBtn = document.getElementById('pref-import');
+  if (importBtn) {
+    importBtn.addEventListener('click', function() {
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      input.addEventListener('change', function() {
+        if (!this.files.length) return;
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          if (UserPreferences.importJSON(e.target.result)) {
+            applyPreferences();
+            initSettingsPage();
+            showToast('Settings imported');
+          } else {
+            showToast('Invalid settings file');
+          }
+        };
+        reader.readAsText(this.files[0]);
+      });
+      input.click();
+    });
+  }
+}
+
 // ===== INIT =====
 
 document.addEventListener('DOMContentLoaded', function() {
-  // Restore server
+  // Apply saved preferences
+  applyPreferences();
+
+  // Restore server (also from preferences)
   var savedServer = localStorage.getItem('preferred-server');
   if (savedServer !== null) currentServer = parseInt(savedServer);
   updateSettingsRadio();
@@ -3199,8 +4082,18 @@ document.addEventListener('DOMContentLoaded', function() {
     navigate('home');
   }
 
+  // Offline indicator
+  initOfflineIndicator();
+
   // PWA
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('pwabuilder-sw.js').catch(function() {});
   }
+
+  // PWA install prompt
+  initPWAInstallPrompt();
+  var installBtn = document.getElementById('pwa-install-btn');
+  if (installBtn) installBtn.addEventListener('click', triggerPWAInstall);
+  var installDismiss = document.getElementById('pwa-install-dismiss');
+  if (installDismiss) installDismiss.addEventListener('click', dismissInstallBanner);
 });

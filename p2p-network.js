@@ -141,10 +141,14 @@
       var blocked = typeof isProviderBlocked === 'function' && isProviderBlocked(id);
       var name = (r.provider.meta && r.provider.meta.name) || id.substring(0, 8);
       var rate = ratingScore(id);
-      return '<li class="p2p-pick' + (blocked ? ' blocked' : '') + '">' +
+      var trustScore = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(id) : 50;
+      var lowTrust = typeof ProviderReputation !== 'undefined' && ProviderReputation.isLowTrust(id);
+      return '<li class="p2p-pick' + (blocked ? ' blocked' : '') + (lowTrust ? ' low-trust' : '') + '">' +
         '<span class="p2p-pick-name">' + esc(name) + '</span>' +
         '<span class="p2p-pick-meta">' + esc(sizeLabel(r.item.size)) + (r.item.format ? ' ' + esc(r.item.format) : '') +
-        (rate > 0 ? ' · liked' : rate < 0 ? ' · disliked' : '') + (blocked ? ' · blocked' : '') + '</span>' +
+        ' · trust: ' + trustScore +
+        (rate > 0 ? ' · liked' : rate < 0 ? ' · disliked' : '') + (blocked ? ' · blocked' : '') +
+        (lowTrust ? ' · <span style="color:#f59e0b">low trust</span>' : '') + '</span>' +
         '<button class="p2p-action-btn" data-pick="' + i + '"' + (blocked ? ' disabled' : '') + '>Play</button></li>';
     }).join('');
     picker.innerHTML = '<div class="p2p-picker-head"><strong>' + current.results.length + ' provider' +
@@ -239,6 +243,7 @@
     } catch (err) {
       if (token !== current.token) return;
       status('Could not reach that provider: ' + err.message);
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'connection_failed');
       renderPicker();
       return;
     }
@@ -254,6 +259,7 @@
         if (token !== current.token) return;
         if (session.pc.connectionState === 'failed' || session.pc.connectionState === 'disconnected') {
           status('Connection lost, trying another provider...');
+          if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'connection_lost');
           failover(peerId);
         }
       };
@@ -286,13 +292,37 @@
       $('p2p-info') && $('p2p-info').classList.remove('hidden');
       $('p2p-provider-actions') && $('p2p-provider-actions').classList.remove('hidden');
       addChangeButton();
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordSuccess(peerId, 80);
+      peerConnections[peerId] = session;
+      connectionMetrics[peerId] = {
+        connectionType: 'direct',
+        rtt: 0,
+        bytesReceived: 0,
+        bytesSent: 0,
+        connectedAt: Date.now(),
+        lastUpdated: Date.now()
+      };
+      if (session.pc) {
+        var mt = setInterval(function () {
+          if (!session.pc || session.pc.connectionState === 'closed') { clearInterval(mt); return; }
+          updateMetrics(peerId, session.pc);
+          var cm = $('p2p-connection-type');
+          var m = connectionMetrics[peerId];
+          if (cm && m) {
+            cm.textContent = (m.connectionType === 'relayed' ? 'Relayed' : 'Direct P2P') +
+              (m.rtt ? ' · ' + m.rtt + 'ms' : '');
+          }
+        }, 3000);
+        session._metricsTimer = mt;
+      }
       var conn = $('p2p-connection-type');
-      if (conn) conn.textContent = 'Peer to peer';
+      if (conn) conn.textContent = 'Direct P2P';
       if (typeof trackProvider === 'function') trackProvider(peerId);
       if (typeof startTransferStats === 'function') startTransferStats();
     } catch (err) {
       if (token !== current.token) return;
       status('Playback failed: ' + err.message);
+      if (typeof ProviderReputation !== 'undefined') ProviderReputation.recordFailure(peerId, 'playback_failed');
       renderPicker();
     }
   }
@@ -344,7 +374,12 @@
     if (token !== current.token) return;
     current.results = results.filter(function (r) { return r.item.key === current.key; });
     if (!current.results.length) { status('No provider on the network has this title right now'); return; }
-    current.results.sort(function (a, b) { return ratingScore(b.provider.peerId) - ratingScore(a.provider.peerId); });
+    current.results.sort(function (a, b) {
+      var sa = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(a.provider.peerId) : 50;
+      var sb = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(b.provider.peerId) : 50;
+      if (sa !== sb) return sb - sa;
+      return ratingScore(b.provider.peerId) - ratingScore(a.provider.peerId);
+    });
     var usable = current.results.filter(function (r) { return !(typeof isProviderBlocked === 'function' && isProviderBlocked(r.provider.peerId)); });
     if (!usable.length) { status('Every provider with this title is blocked'); renderPicker(); return; }
     var autopick = localStorage.getItem(AUTOPICK_KEY) !== 'false';
@@ -356,6 +391,7 @@
     current.token++;
     closeSession();
     hidePicker();
+    disconnectAllPeers();
   }
 
   // ===== gateway list on the DBlockbuster page =====
@@ -398,6 +434,137 @@
     renderGateways();
   }
 
-  window.DBBNetwork = { _probeStun: probeStun, _mergeIce: mergeIce, start: start, stop: stop, bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway };
+  // ===== DIRECT PEER CONNECTIONS =====
+
+  var peerConnections = {};
+  var connectionMetrics = {};
+
+  function getConnectionMetrics(peerId) {
+    return connectionMetrics[peerId] || null;
+  }
+
+  function getAllConnectionMetrics() {
+    return Object.keys(connectionMetrics).map(function (id) {
+      return Object.assign({ peerId: id }, connectionMetrics[id]);
+    });
+  }
+
+  function updateMetrics(peerId, pc) {
+    if (!pc || pc.connectionState === 'closed') return;
+    var m = connectionMetrics[peerId];
+    if (!m) return;
+    pc.getStats().then(function (stats) {
+      stats.forEach(function (report) {
+        if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+          m.rtt = report.currentRoundTripTime ? Math.round(report.currentRoundTripTime * 1000) : m.rtt;
+          m.bytesReceived = report.bytesReceived || m.bytesReceived;
+          m.bytesSent = report.bytesSent || m.bytesSent;
+          var localCand = null;
+          stats.forEach(function (s) {
+            if (s.id === report.localCandidateId) localCand = s;
+          });
+          if (localCand) {
+            m.connectionType = localCand.candidateType === 'relay' ? 'relayed' : 'direct';
+          }
+        }
+      });
+      m.lastUpdated = Date.now();
+    }).catch(function () {});
+  }
+
+  function connectDirectToPeer(peerId, gatewayWs) {
+    if (peerConnections[peerId] && peerConnections[peerId].channel &&
+        peerConnections[peerId].channel.readyState === 'open') {
+      return Promise.resolve(peerConnections[peerId]);
+    }
+
+    var h = hub;
+    if (!h) return Promise.reject(new Error('Hub not initialized'));
+
+    return new Promise(function (resolve, reject) {
+      var timeout = setTimeout(function () {
+        reject(new Error('Direct connection timed out'));
+      }, 10000);
+
+      h.open({ peerId: peerId, gateway: gatewayWs || (h.gateways.size ? h.gateways.keys().next().value : null) })
+        .then(function (session) {
+          clearTimeout(timeout);
+          peerConnections[peerId] = session;
+          connectionMetrics[peerId] = {
+            connectionType: 'direct',
+            rtt: 0,
+            bytesReceived: 0,
+            bytesSent: 0,
+            connectedAt: Date.now(),
+            lastUpdated: Date.now()
+          };
+          if (session.pc) {
+            var metricsTimer = setInterval(function () {
+              if (!session.pc || session.pc.connectionState === 'closed') {
+                clearInterval(metricsTimer);
+                return;
+              }
+              updateMetrics(peerId, session.pc);
+            }, 3000);
+            session._metricsTimer = metricsTimer;
+          }
+          resolve(session);
+        })
+        .catch(function (err) {
+          clearTimeout(timeout);
+          reject(err);
+        });
+    });
+  }
+
+  function requestContentFromPeer(peerId, tmdbId, type) {
+    var session = peerConnections[peerId];
+    if (!session || (session.channel && session.channel.readyState !== 'open')) {
+      return Promise.reject(new Error('Not connected to peer ' + peerId));
+    }
+    var key = contentKey(type, tmdbId);
+    return session.list().then(function (content) {
+      return content.filter(function (item) {
+        return item.key === key || item.key.startsWith(key + ':');
+      });
+    });
+  }
+
+  function disconnectPeer(peerId) {
+    var session = peerConnections[peerId];
+    if (session) {
+      if (session._metricsTimer) clearInterval(session._metricsTimer);
+      session.close();
+      delete peerConnections[peerId];
+      delete connectionMetrics[peerId];
+    }
+  }
+
+  function disconnectAllPeers() {
+    Object.keys(peerConnections).forEach(disconnectPeer);
+  }
+
+  function getConnectionType() {
+    var activePeerId = current.session && current.session.pc ? p2pStream.providerId : null;
+    if (!activePeerId) return 'none';
+    var m = connectionMetrics[activePeerId];
+    if (m) return m.connectionType || 'direct';
+    return 'direct';
+  }
+
+  var p2pStream = typeof window !== 'undefined' ? (window.p2pStream || {}) : {};
+
+  window.DBBNetwork = {
+    _probeStun: probeStun, _mergeIce: mergeIce,
+    start: start, stop: stop,
+    bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway,
+    connectDirectToPeer: connectDirectToPeer,
+    requestContentFromPeer: requestContentFromPeer,
+    disconnectPeer: disconnectPeer,
+    disconnectAllPeers: disconnectAllPeers,
+    getConnectionMetrics: getConnectionMetrics,
+    getAllConnectionMetrics: getAllConnectionMetrics,
+    getConnectionType: getConnectionType
+  };
   document.addEventListener('DOMContentLoaded', bindGatewayForm);
 })();

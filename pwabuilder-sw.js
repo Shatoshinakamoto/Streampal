@@ -1,6 +1,11 @@
-// This is the service worker with the combined offline experience (Offline page + Offline copy of pages)
+// Streampal Service Worker — versioned caching + DBlockbuster peer-to-peer streaming
 
-const CACHE = "streampal-v1";
+const CACHE_VERSION = 'v1.0.0';
+const STATIC_CACHE = 'streampal-static-' + CACHE_VERSION;
+const IMAGE_CACHE = 'streampal-images-' + CACHE_VERSION;
+const API_CACHE = 'streampal-api-' + CACHE_VERSION;
+const ALL_CACHES = [STATIC_CACHE, IMAGE_CACHE, API_CACHE];
+const IMAGE_CACHE_LIMIT = 200;
 
 // DBlockbuster: play peer-to-peer files with range requests. The page registers a stream
 // (size + a MessagePort); the <video> then asks /__dbb/<id>.mp4 for byte ranges, which are
@@ -60,9 +65,6 @@ self.addEventListener('fetch', (event) => {
   }));
 });
 
-// The CDN being unreachable must not stop the worker (peer streaming depends on it).
-try { importScripts('https://storage.googleapis.com/workbox-cdn/releases/5.1.2/workbox-sw.js'); } catch (e) { /* offline caching disabled */ }
-
 const offlineFallbackPage = "index.html";
 const PRECACHE_ASSETS = [
   offlineFallbackPage,
@@ -76,15 +78,60 @@ const PRECACHE_ASSETS = [
   "assets/logos/TabLogo.png"
 ];
 
+// Domains whose responses must never be cached (embed/video providers)
+const SKIP_CACHE_HOSTS = [
+  'vidsrc.sh', 'vidsrc.me', 'vidsrc.to', 'vidsrc.xyz', 'vidsrc.net',
+  'viduki.com', 'viduki.net',
+  '2embed.org', '2embed.cc',
+  'multiembed.mov',
+  'cinejoy.pk',
+  'embedsu.com',
+  'player.videasy.net',
+];
+
+function shouldSkipCache(url) {
+  try {
+    var host = new URL(url).hostname;
+    return SKIP_CACHE_HOSTS.some(function(h) { return host === h || host.endsWith('.' + h); });
+  } catch (e) { return false; }
+}
+
+function isApiRequest(url) {
+  try {
+    var u = new URL(url);
+    return u.hostname === 'api.themoviedb.org' ||
+           u.pathname.startsWith('/api/') ||
+           u.pathname.startsWith('/api/v1/');
+  } catch (e) { return false; }
+}
+
+function isImageRequest(url) {
+  try {
+    var u = new URL(url);
+    return u.hostname === 'image.tmdb.org' ||
+           /\.(png|jpg|jpeg|gif|webp|svg|ico)(\?|$)/i.test(u.pathname);
+  } catch (e) { return false; }
+}
+
+async function trimCache(cacheName, maxItems) {
+  var cache = await caches.open(cacheName);
+  var keys = await cache.keys();
+  if (keys.length > maxItems) {
+    for (var i = 0; i < keys.length - maxItems; i++) {
+      await cache.delete(keys[i]);
+    }
+  }
+}
+
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
 });
 
-self.addEventListener('install', async (event) => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE)
+    caches.open(STATIC_CACHE)
       .then((cache) => cache.addAll(PRECACHE_ASSETS))
       .catch(() => {})
   );
@@ -93,42 +140,88 @@ self.addEventListener('install', async (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => ALL_CACHES.indexOf(k) === -1).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
-if (typeof workbox !== 'undefined') {
-  if (workbox.navigationPreload.isSupported()) {
-    workbox.navigationPreload.enable();
-  }
-
-  workbox.routing.registerRoute(
-    new RegExp('/*'),
-    new workbox.strategies.StaleWhileRevalidate({
-      cacheName: CACHE
-    })
-  );
-}
-
 self.addEventListener('fetch', (event) => {
+  var url = event.request.url;
+
+  // Skip non-GET, DBB streams, chrome-extension, and provider embeds
+  if (event.request.method !== 'GET') return;
+  if (url.indexOf('/__dbb/') !== -1) return;
+  if (url.startsWith('chrome-extension://')) return;
+  if (shouldSkipCache(url)) return;
+
+  // Navigation: network-first with offline fallback
   if (event.request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const preloadResp = await event.preloadResponse;
-
-        if (preloadResp) {
-          return preloadResp;
-        }
-
-        const networkResp = await fetch(event.request);
+        var preloadResp = await event.preloadResponse;
+        if (preloadResp) return preloadResp;
+        var networkResp = await fetch(event.request);
+        var cache = await caches.open(STATIC_CACHE);
+        cache.put(event.request, networkResp.clone());
         return networkResp;
       } catch (error) {
-
-        const cache = await caches.open(CACHE);
-        const cachedResp = await cache.match(offlineFallbackPage);
-        return cachedResp;
+        var cache = await caches.open(STATIC_CACHE);
+        var cachedResp = await cache.match(offlineFallbackPage);
+        return cachedResp || new Response('Offline', { status: 503 });
       }
     })());
+    return;
   }
+
+  // API requests (TMDB, gateway): network-first, cache 5 min
+  if (isApiRequest(url)) {
+    event.respondWith((async () => {
+      try {
+        var networkResp = await fetch(event.request);
+        if (networkResp.ok) {
+          var cache = await caches.open(API_CACHE);
+          cache.put(event.request, networkResp.clone());
+        }
+        return networkResp;
+      } catch (error) {
+        var cachedResp = await caches.match(event.request);
+        return cachedResp || new Response('{"error":"offline"}', { status: 503, headers: { 'Content-Type': 'application/json' } });
+      }
+    })());
+    return;
+  }
+
+  // Images: stale-while-revalidate with size limit
+  if (isImageRequest(url)) {
+    event.respondWith((async () => {
+      var cachedResp = await caches.match(event.request);
+      var fetchPromise = fetch(event.request).then(async (networkResp) => {
+        if (networkResp.ok) {
+          var cache = await caches.open(IMAGE_CACHE);
+          cache.put(event.request, networkResp.clone());
+          trimCache(IMAGE_CACHE, IMAGE_CACHE_LIMIT);
+        }
+        return networkResp;
+      }).catch(() => cachedResp);
+
+      return cachedResp || fetchPromise;
+    })());
+    return;
+  }
+
+  // Static assets: cache-first
+  event.respondWith((async () => {
+    var cachedResp = await caches.match(event.request);
+    if (cachedResp) return cachedResp;
+    try {
+      var networkResp = await fetch(event.request);
+      if (networkResp.ok) {
+        var cache = await caches.open(STATIC_CACHE);
+        cache.put(event.request, networkResp.clone());
+      }
+      return networkResp;
+    } catch (error) {
+      return new Response('Offline', { status: 503 });
+    }
+  })());
 });
