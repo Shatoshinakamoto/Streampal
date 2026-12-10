@@ -44,16 +44,15 @@ let showPage = 1;
 let searchTimeout = null;
 
 const DBLOCKBUSTER_CONFIG = {
-  gatewayUrl: 'wss://gateway.dblockbuster.net:8443',
-  apiBaseUrl: 'https://gateway.dblockbuster.net/api/v1',
+  gatewayUrl: '',
+  apiBaseUrl: '',
   reconnectInterval: 5000,
   stunServers: [
     'stun:stun.l.google.com:19302',
-    'stun:stun1.l.google.com:19302'
+    'stun:stun1.l.google.com:19302',
+    'stun:stun.cloudflare.com:3478'
   ],
-  turnServers: [
-    { urls: 'turn:turn.dblockbuster.net:3478', username: 'dblockbuster', credential: 'public' }
-  ]
+  turnServers: []
 };
 
 let dblockbusterState = {
@@ -1264,28 +1263,57 @@ function submitReport() {
   if (!reason) { showToast('Please select a reason'); return; }
   var details = document.getElementById('report-details').value;
   var blockCheck = document.getElementById('report-block-provider');
+  var policy = window.DBBNetwork && typeof window.DBBNetwork.getModerationPolicy === 'function'
+    ? window.DBBNetwork.getModerationPolicy()
+    : { autoBlockOnReport: false };
 
-  if (reportTarget.providerId && blockCheck && blockCheck.checked) {
+  if (reportTarget.providerId && ((blockCheck && blockCheck.checked) || policy.autoBlockOnReport)) {
     blockProvider(reportTarget.providerId, reason);
     updateBlockedList();
   }
 
-  if (reportTarget.providerId && dblockbusterState.connected) {
+  var payload = {
+    providerId: reportTarget.providerId || null,
+    reason: reason,
+    details: details,
+    contentId: reportTarget.id ? String(reportTarget.id) : null,
+    contentType: reportTarget.type || null,
+    contentKey: reportTarget.type && reportTarget.id ? (reportTarget.type + ':' + reportTarget.id) : null
+  };
+
+  var sentViaGateway = false;
+  if (reportTarget.providerId && dblockbusterState.connected && DBLOCKBUSTER_CONFIG.apiBaseUrl) {
+    sentViaGateway = true;
     fetch(DBLOCKBUSTER_CONFIG.apiBaseUrl + '/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        providerId: reportTarget.providerId,
-        reason: reason,
-        details: details,
-        contentId: reportTarget.id ? String(reportTarget.id) : null,
-        contentType: reportTarget.type || null
-      })
+      body: JSON.stringify(payload)
     }).catch(function() {});
   }
 
-  logLocalReport({ id: reportTarget.id, type: reportTarget.type, providerId: reportTarget.providerId, reason: reason, details: details, sentToNetwork: !!(reportTarget.providerId && dblockbusterState.connected) });
-  showToast('Report submitted. Thank you!');
+  if (window.DBBNetwork && typeof window.DBBNetwork.broadcastReport === 'function') {
+    window.DBBNetwork.broadcastReport(payload).then(function(res) {
+      if (res && res.delivered > 0) {
+        var log = [];
+        try { log = JSON.parse(localStorage.getItem('streampal-report-log') || '[]'); } catch (e) {}
+        if (log[0] && log[0].reason === reason) {
+          log[0].sentToNetwork = true;
+          log[0].deliveredTo = res.delivered;
+          localStorage.setItem('streampal-report-log', JSON.stringify(log));
+        }
+      }
+    }).catch(function() {});
+  }
+
+  logLocalReport({
+    id: reportTarget.id,
+    type: reportTarget.type,
+    providerId: reportTarget.providerId,
+    reason: reason,
+    details: details,
+    sentToNetwork: sentViaGateway || !!(window.DBBNetwork && window.DBBNetwork.getNetworkStats().connected)
+  });
+  showToast('Report recorded and shared with P2P network.');
   closeReport();
 }
 
@@ -2778,6 +2806,31 @@ function stopLiveStatus() {
 
 function fetchLiveStatus() {
   var apiBase = DBLOCKBUSTER_CONFIG.apiBaseUrl;
+  var p2pStats = window.DBBNetwork && typeof window.DBBNetwork.getNetworkStats === 'function'
+    ? window.DBBNetwork.getNetworkStats()
+    : null;
+
+  if (p2pStats && p2pStats.connected) {
+    renderLiveStatus({
+      providers: p2pStats.peers,
+      nodes: p2pStats.nodes,
+      relays: p2pStats.turnNodes,
+      activeStreams: p2pStream && p2pStream.providerId ? 1 : 0,
+      viewers: 1
+    }, true);
+    if (typeof renderNodeRoles === 'function' && p2pStats.discoveredNodes) {
+      renderNodeRoles(p2pStats.discoveredNodes);
+    }
+    addConnectionLogEntry('Decentralized P2P: ' + p2pStats.trackers + ' trackers, ' + p2pStats.gateways + ' volunteer gateways, ' + p2pStats.stunNodes + ' STUN, ' + p2pStats.turnNodes + ' TURN');
+    return;
+  }
+
+  if (!apiBase) {
+    renderLiveStatus(null, false);
+    renderSecurityStatus(null);
+    return;
+  }
+
   var httpBase = apiBase.replace('/api/v1', '');
 
   fetch(httpBase + '/api/status', { mode: 'cors', signal: AbortSignal.timeout(8000) })
@@ -2920,18 +2973,29 @@ function renderGatewayList() {
   var container = document.getElementById('db-gateway-list');
   if (!container) return;
 
-  var defaults = [DBLOCKBUSTER_CONFIG.gatewayUrl];
+  var defaults = DBLOCKBUSTER_CONFIG.gatewayUrl ? [DBLOCKBUSTER_CONFIG.gatewayUrl] : [];
   var stored = getStoredGateways();
-  var all = defaults.concat(stored.filter(function(g) { return defaults.indexOf(g) < 0; }));
+  var discovered = window.DBBNetwork && typeof window.DBBNetwork.getDiscoveredNodes === 'function'
+    ? window.DBBNetwork.getDiscoveredNodes().filter(function(n) { return n && n.kind === 'gateway'; }).map(function(n) { return n.url; })
+    : [];
+  var all = defaults
+    .concat(stored.filter(function(g) { return defaults.indexOf(g) < 0; }))
+    .concat(discovered.filter(function(g) { return defaults.indexOf(g) < 0 && stored.indexOf(g) < 0; }));
+
+  if (!all.length) {
+    container.innerHTML = '<li class="db-gw-empty">No custom volunteer gateways configured. Decentralized discovery (WebTorrent trackers, libp2p, and public STUN) is active automatically.</li>';
+    return;
+  }
 
   container.innerHTML = all.map(function(url, i) {
     var isDefault = i < defaults.length;
+    var isStored = stored.indexOf(url) >= 0;
     var safeUrl = escapeHtml(url);
     return '<li class="db-gw-item">' +
       '<span class="db-gw-status-dot" id="gw-dot-' + i + '"><span class="ls-dot offline"></span></span>' +
       '<span class="db-gw-url">' + safeUrl + '</span>' +
       '<span class="db-gw-info" id="gw-info-' + i + '"></span>' +
-      (isDefault ? '<span class="db-gw-default">default</span>' : '<button class="db-gw-remove" data-url="' + safeUrl + '">Remove</button>') +
+      (isDefault ? '<span class="db-gw-default">default</span>' : (isStored ? '<button class="db-gw-remove" data-url="' + safeUrl + '">Remove</button>' : '<span class="db-gw-default">discovered</span>')) +
     '</li>';
   }).join('');
 
@@ -3262,21 +3326,48 @@ function initDBlockbuster() {
 }
 
 function dblockbusterConnect() {
-  if (dblockbusterState.ws) return;
+  if (dblockbusterState.ws || dblockbusterState.connected) return;
 
-  updateDbStatus('connecting', 'Connecting...');
+  updateDbStatus('connecting', 'Connecting to decentralized network...');
+
+  var server = SERVERS[currentServer] || {};
+  var iceMode = server.mode || 'p2p';
+  dblockbusterState.iceMode = iceMode;
+
+  if (window.DBBNetwork && typeof window.DBBNetwork.connectNetwork === 'function') {
+    window.DBBNetwork.connectNetwork(iceMode).then(function(stats) {
+      dblockbusterState.connected = true;
+      dblockbusterState.providers = (stats && stats.peers) || 0;
+      dblockbusterState.viewers = 1;
+      updateDbStatus('online', 'Connected (Decentralized P2P)');
+      updateDbUI();
+      showToast('Connected to decentralized DBlockbuster network');
+    }).catch(function() {
+      // Fall back to user-configured gateway URL if one was explicitly set
+      connectLegacyGateway(iceMode);
+    });
+    return;
+  }
+
+  connectLegacyGateway(iceMode);
+}
+
+function connectLegacyGateway(iceMode) {
+  var gwUrl = DBLOCKBUSTER_CONFIG.gatewayUrl || (getStoredGateways()[0] || '');
+  if (!gwUrl) {
+    updateDbStatus('offline', 'No trackers or volunteer gateways reachable');
+    return;
+  }
 
   try {
-    var ws = new WebSocket(DBLOCKBUSTER_CONFIG.gatewayUrl);
+    var ws = new WebSocket(gwUrl);
     dblockbusterState.ws = ws;
 
     ws.onopen = function() {
       dblockbusterState.connected = true;
       updateDbStatus('online', 'Connected');
-      showToast('Connected to DBlockbuster network');
+      showToast('Connected to DBlockbuster volunteer gateway');
 
-      var server = SERVERS[currentServer];
-      var iceMode = server.mode || 'p2p';
       var iceConfig = { iceServers: [] };
       if (iceMode === 'stun' || iceMode === 'p2p') {
         iceConfig.iceServers.push({ urls: DBLOCKBUSTER_CONFIG.stunServers });

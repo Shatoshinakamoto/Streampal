@@ -120,12 +120,10 @@ describe('mergeIce', () => {
 
 // ===== gateway list persistence =====
 describe('gateway list', () => {
-  test('getSeeds returns default when empty', () => {
-    // bindGatewayForm uses getSeeds internally; we can verify via the DOM
-    // The gateway list should include the default
+  test('works with zero default central gateways (decentralized discovery)', () => {
     window.DBBNetwork.bindGatewayForm();
     const list = document.getElementById('db-gateway-list');
-    expect(list.innerHTML).toContain('wss://gateway.dblockbuster.net:8443');
+    expect(list.innerHTML).toContain('decentralized discovery');
   });
 
   test('adding a gateway persists it', () => {

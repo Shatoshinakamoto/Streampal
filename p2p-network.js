@@ -2,8 +2,13 @@
 // Finds providers through the browser hub, lets the viewer pick one, and plays the file
 // with range requests (play-while-downloading and seeking) through the service worker.
 (function () {
-  var DEFAULT_SEEDS = ['wss://gateway.dblockbuster.net:8443'];
+  // No central entry gateway is required: DBlockbusterHub discovers providers and volunteer
+  // STUN/TURN/gateway nodes via WebTorrent trackers, libp2p, and any user-added or cached nodes.
+  var DEFAULT_SEEDS = [];
   var SEEDS_KEY = 'streampal-gateways';
+  var DISCOVERED_NODES_KEY = 'streampal-discovered-nodes';
+  var BLOCKED_NODES_KEY = 'streampal-blocked-nodes';
+  var MOD_POLICY_KEY = 'streampal-mod-policy';
   var AUTOPICK_KEY = 'streampal-p2p-autopick';
   var hub = null;
   var hubKey = '';
@@ -13,10 +18,69 @@
   function esc(s) { return typeof escapeHtml === 'function' ? escapeHtml(String(s)) : String(s).replace(/[&<>"']/g, ''); }
   function status(text) { var el = $('p2p-status-text'); if (el) el.textContent = text; }
 
+  function getBlockedNodes() {
+    try { return JSON.parse(localStorage.getItem(BLOCKED_NODES_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveBlockedNodes(map) { localStorage.setItem(BLOCKED_NODES_KEY, JSON.stringify(map)); }
+  function isNodeBlocked(url) { return !!(url && getBlockedNodes()[url]); }
+  function blockNode(url, reason) {
+    if (!url) return;
+    var map = getBlockedNodes();
+    map[url] = { reason: reason || 'Blocked by user', blockedAt: Date.now() };
+    saveBlockedNodes(map);
+  }
+  function unblockNode(url) {
+    var map = getBlockedNodes();
+    delete map[url];
+    saveBlockedNodes(map);
+  }
+
+  function getDiscoveredNodes() {
+    try { return JSON.parse(localStorage.getItem(DISCOVERED_NODES_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveDiscoveredNodes(nodes) {
+    if (!Array.isArray(nodes)) return;
+    localStorage.setItem(DISCOVERED_NODES_KEY, JSON.stringify(nodes.slice(0, 60)));
+  }
+
+  function getModerationPolicy() {
+    var defaults = { minTrustScore: 0, enforceCommunityBlocks: true, autoBlockOnReport: false };
+    try {
+      var saved = JSON.parse(localStorage.getItem(MOD_POLICY_KEY) || '{}');
+      return Object.assign(defaults, saved && typeof saved === 'object' ? saved : {});
+    } catch (e) { return defaults; }
+  }
+  function saveModerationPolicy(policy) {
+    var merged = Object.assign(getModerationPolicy(), policy || {});
+    merged.minTrustScore = Math.max(0, Math.min(100, parseInt(merged.minTrustScore, 10) || 0));
+    merged.enforceCommunityBlocks = !!merged.enforceCommunityBlocks;
+    merged.autoBlockOnReport = !!merged.autoBlockOnReport;
+    localStorage.setItem(MOD_POLICY_KEY, JSON.stringify(merged));
+    return merged;
+  }
+
+  function isProviderDisallowed(peerId) {
+    if (typeof isProviderBlocked === 'function' && isProviderBlocked(peerId)) return true;
+    var policy = getModerationPolicy();
+    if (policy.minTrustScore > 0 && typeof ProviderReputation !== 'undefined') {
+      if (ProviderReputation.getScore(peerId) < policy.minTrustScore) return true;
+    }
+    if (policy.enforceCommunityBlocks && typeof window.isProviderCommunityBlocked === 'function') {
+      if (window.isProviderCommunityBlocked(peerId)) return true;
+    }
+    return false;
+  }
+
   function getSeeds() {
     var saved = [];
     try { saved = JSON.parse(localStorage.getItem(SEEDS_KEY) || '[]'); } catch (e) {}
-    return saved.concat(DEFAULT_SEEDS.filter(function (u) { return saved.indexOf(u) < 0; }));
+    var discoveredGws = getDiscoveredNodes()
+      .filter(function (n) { return n && n.kind === 'gateway' && validGateway(n.url); })
+      .map(function (n) { return n.url; });
+    var all = saved
+      .concat(discoveredGws.filter(function (u) { return saved.indexOf(u) < 0; }))
+      .concat(DEFAULT_SEEDS.filter(function (u) { return saved.indexOf(u) < 0 && discoveredGws.indexOf(u) < 0; }));
+    return all.filter(function (u) { return !isNodeBlocked(u); });
   }
   function saveSeeds(list) { localStorage.setItem(SEEDS_KEY, JSON.stringify(list)); }
   function validGateway(url) {
@@ -61,11 +125,14 @@
   function liveFallbackIce() {
     if (iceCache && Date.now() - iceCache.at < ICE_CACHE_MS) return iceCache.promise;
     var promise = loadSharedIce().then(function (list) {
-      return Promise.all(list.stun.map(function (u) { return probeStun(u).then(function (ok) { return ok ? u : null; }); }))
+      var allowedStun = list.stun.filter(function (u) { return !isNodeBlocked(u); });
+      var allowedTurn = list.turn.filter(function (t) { return !isNodeBlocked(t.urls || t.url); });
+      return Promise.all(allowedStun.map(function (u) { return probeStun(u).then(function (ok) { return ok ? u : null; }); }))
         .then(function (results) {
           var live = results.filter(Boolean);
           // If nothing answered (offline, or probing blocked) keep the full list rather than none.
-          return [{ urls: live.length ? live : list.stun }].concat(list.turn);
+          var stunEntry = live.length ? [{ urls: live }] : (allowedStun.length ? [{ urls: allowedStun }] : []);
+          return stunEntry.concat(allowedTurn);
         });
     });
     iceCache = { at: Date.now(), promise: promise };
@@ -83,10 +150,23 @@
   }
 
   function getHub(iceMode) {
-    var key = getSeeds().join('|') + '|' + iceMode;
+    var seeds = getSeeds();
+    var key = seeds.join('|') + '|' + iceMode;
     if (!hub || hubKey !== key) {
       if (hub) hub.close();
-      hub = new window.DBlockbusterHub({ seeds: getSeeds(), relayOnly: iceMode === 'turn', timeout: 8000 });
+      hub = new window.DBlockbusterHub({
+        seeds: seeds,
+        relayOnly: iceMode === 'turn',
+        timeout: 8000,
+        blockedNodes: isNodeBlocked,
+        onNodesChanged: function (nodes) { saveDiscoveredNodes(nodes); }
+      });
+      // Seed hub with cached volunteer STUN/TURN nodes so ICE works immediately on startup
+      getDiscoveredNodes().forEach(function (n) {
+        if (n && n.kind && n.url && !isNodeBlocked(n.url)) {
+          hub.nodes.set(n.kind + ' ' + n.url, n);
+        }
+      });
       hubKey = key;
       hub._connected = null;
       // Network-advertised STUN/TURN first, then the health-checked public fallbacks.
@@ -203,8 +283,7 @@
 
   function failover(failedPeerId) {
     var usable = current.results.filter(function (r) {
-      return r.provider.peerId !== failedPeerId &&
-        !(typeof isProviderBlocked === 'function' && isProviderBlocked(r.provider.peerId));
+      return r.provider.peerId !== failedPeerId && !isProviderDisallowed(r.provider.peerId);
     });
     if (usable.length) {
       play(usable[0]);
@@ -351,6 +430,53 @@
   }
 
   // ===== entry points used by script.js =====
+  async function connectNetwork(iceMode) {
+    if (!window.DBlockbusterHub) throw new Error('The P2P network library failed to load');
+    var h = getHub(iceMode || 'p2p');
+    liveFallbackIce().then(function (servers) { h._fallbackIce = servers; });
+    await ensureConnected(h);
+    return h.getNetworkStats ? h.getNetworkStats() : { connected: true };
+  }
+
+  async function broadcastReport(reportObj) {
+    if (!hub || typeof hub.sendReport !== 'function') {
+      return { delivered: 0, via: [] };
+    }
+    try {
+      return await hub.sendReport(reportObj);
+    } catch (e) {
+      return { delivered: 0, via: [] };
+    }
+  }
+
+  async function syncModeration(since) {
+    if (!hub || typeof hub.syncModeration !== 'function') return [];
+    try {
+      return await hub.syncModeration(since || 0);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function getNetworkStats() {
+    if (hub && typeof hub.getNetworkStats === 'function') {
+      return hub.getNetworkStats();
+    }
+    var cached = getDiscoveredNodes();
+    return {
+      connected: false,
+      trackers: 0,
+      gateways: 0,
+      libp2p: false,
+      peers: 0,
+      nodes: cached.length,
+      stunNodes: cached.filter(function (n) { return n && n.kind === 'stun'; }).length,
+      turnNodes: cached.filter(function (n) { return n && n.kind === 'turn'; }).length,
+      gatewayNodes: cached.filter(function (n) { return n && n.kind === 'gateway'; }).length,
+      discoveredNodes: cached
+    };
+  }
+
   async function start(id, type, season, episode, iceMode) {
     var token = ++current.token;
     closeSession();
@@ -358,13 +484,13 @@
     var overlay = $('p2p-overlay');
     if (overlay) overlay.classList.remove('connected');
     if (!window.DBlockbusterHub) { status('The P2P network library failed to load'); return; }
-    status('Finding providers...');
+    status('Finding providers across decentralized network...');
     var h = getHub(iceMode || 'p2p');
     liveFallbackIce().then(function (servers) { h._fallbackIce = servers; });
     try {
       await ensureConnected(h);
     } catch (err) {
-      if (token === current.token) status('Could not reach any gateway. Add one on the DBlockbuster page.');
+      if (token === current.token) status('Could not reach any tracker, libp2p peer, or volunteer gateway. Check your connection or add a volunteer gateway.');
       return;
     }
     if (token !== current.token) return;
@@ -372,7 +498,9 @@
     var results = [];
     try { results = await h.find(current.key); } catch (e) {}
     if (token !== current.token) return;
-    current.results = results.filter(function (r) { return r.item.key === current.key; });
+    current.results = results.filter(function (r) {
+      return r.item && (r.item.key === current.key || r.item.key.startsWith(current.key + ':'));
+    });
     if (!current.results.length) { status('No provider on the network has this title right now'); return; }
     current.results.sort(function (a, b) {
       var sa = typeof ProviderReputation !== 'undefined' ? ProviderReputation.getScore(a.provider.peerId) : 50;
@@ -380,8 +508,8 @@
       if (sa !== sb) return sb - sa;
       return ratingScore(b.provider.peerId) - ratingScore(a.provider.peerId);
     });
-    var usable = current.results.filter(function (r) { return !(typeof isProviderBlocked === 'function' && isProviderBlocked(r.provider.peerId)); });
-    if (!usable.length) { status('Every provider with this title is blocked'); renderPicker(); return; }
+    var usable = current.results.filter(function (r) { return !isProviderDisallowed(r.provider.peerId); });
+    if (!usable.length) { status('Every provider with this title is blocked or below your trust threshold'); renderPicker(); return; }
     var autopick = localStorage.getItem(AUTOPICK_KEY) !== 'false';
     if (usable.length === 1 || autopick) play(usable[0]);
     else { status('Choose a provider'); renderPicker(); }
@@ -400,10 +528,20 @@
     if (!list) return;
     var saved = [];
     try { saved = JSON.parse(localStorage.getItem(SEEDS_KEY) || '[]'); } catch (e) {}
-    var all = saved.concat(DEFAULT_SEEDS.filter(function (u) { return saved.indexOf(u) < 0; }));
+    var discovered = getDiscoveredNodes()
+      .filter(function (n) { return n && n.kind === 'gateway' && validGateway(n.url); })
+      .map(function (n) { return n.url; });
+    var all = saved
+      .concat(discovered.filter(function (u) { return saved.indexOf(u) < 0; }))
+      .concat(DEFAULT_SEEDS.filter(function (u) { return saved.indexOf(u) < 0 && discovered.indexOf(u) < 0; }));
+    if (!all.length) {
+      list.innerHTML = '<li class="db-gw-empty"><em>No custom gateways added — using decentralized discovery (WebTorrent trackers &amp; libp2p) automatically.</em></li>';
+      return;
+    }
     list.innerHTML = all.map(function (u) {
       var removable = saved.indexOf(u) >= 0;
-      return '<li><span>' + esc(u) + '</span>' + (removable ? '<button class="p2p-action-btn" data-rm="' + esc(u) + '">Remove</button>' : '<em>built in</em>') + '</li>';
+      var tag = removable ? '<button class="p2p-action-btn" data-rm="' + esc(u) + '">Remove</button>' : '<em>discovered</em>';
+      return '<li><span>' + esc(u) + '</span>' + tag + '</li>';
     }).join('');
     list.querySelectorAll('[data-rm]').forEach(function (b) {
       b.onclick = function () {
@@ -557,6 +695,18 @@
   window.DBBNetwork = {
     _probeStun: probeStun, _mergeIce: mergeIce,
     start: start, stop: stop,
+    connectNetwork: connectNetwork,
+    broadcastReport: broadcastReport,
+    syncModeration: syncModeration,
+    getNetworkStats: getNetworkStats,
+    getDiscoveredNodes: getDiscoveredNodes,
+    getBlockedNodes: getBlockedNodes,
+    blockNode: blockNode,
+    unblockNode: unblockNode,
+    isNodeBlocked: isNodeBlocked,
+    getModerationPolicy: getModerationPolicy,
+    saveModerationPolicy: saveModerationPolicy,
+    isProviderDisallowed: isProviderDisallowed,
     bindGatewayForm: bindGatewayForm, contentKey: contentKey, validGateway: validGateway,
     connectDirectToPeer: connectDirectToPeer,
     requestContentFromPeer: requestContentFromPeer,

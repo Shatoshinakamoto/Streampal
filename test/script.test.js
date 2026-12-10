@@ -472,17 +472,16 @@ describe('showLoading', () => {
 // ===== DBLOCKBUSTER_CONFIG =====
 
 describe('DBLOCKBUSTER_CONFIG', () => {
-  test('has gateway URL', () => {
-    expect(DBLOCKBUSTER_CONFIG.gatewayUrl).toContain('wss://');
+  test('does not require a hardcoded central gateway URL', () => {
+    expect(DBLOCKBUSTER_CONFIG.gatewayUrl).toBe('');
   });
 
   test('has STUN servers', () => {
     expect(DBLOCKBUSTER_CONFIG.stunServers.length).toBeGreaterThan(0);
   });
 
-  test('has TURN servers', () => {
-    expect(DBLOCKBUSTER_CONFIG.turnServers.length).toBeGreaterThan(0);
-    expect(DBLOCKBUSTER_CONFIG.turnServers[0].urls).toContain('turn:');
+  test('relies on discovered volunteer TURN servers by default', () => {
+    expect(Array.isArray(DBLOCKBUSTER_CONFIG.turnServers)).toBe(true);
   });
 });
 
