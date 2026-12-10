@@ -534,11 +534,11 @@
       </div>
 
       <div class="db-section">
-        <h2>Gateways</h2>
-        <p class="db-hint">Gateways introduce you to providers. Any provider running the DBlockbuster app can host one; add its <code>wss://</code> address here. Streampal also learns more gateways from the ones it connects to.</p>
+        <h2>Optional Volunteer Gateways</h2>
+        <p class="db-hint">No central gateway is required &mdash; Streampal automatically discovers DBlockbuster providers and STUN/TURN nodes via WebTorrent trackers and libp2p. You can also add optional peer-run <code>wss://</code> volunteer gateways here.</p>
         <ul id="db-gateway-list" class="db-gateway-list"></ul>
         <form id="db-gateway-form" class="db-gateway-form">
-          <input type="text" id="db-gateway-input" class="p2p-search-input" placeholder="wss://gateway.example.com" autocomplete="off">
+          <input type="text" id="db-gateway-input" class="p2p-search-input" placeholder="wss://volunteer-gateway.example.com" autocomplete="off">
           <button type="submit" class="btn-play">Add gateway</button>
         </form>
         <p id="db-gateway-msg" class="db-hint" role="status"></p>
@@ -546,7 +546,7 @@
 
       <div class="db-section">
         <h2>Live Network Status</h2>
-        <p class="db-hint">Real-time stats from the gateway. Refreshes every 15 seconds while this page is open.</p>
+        <p class="db-hint">Real-time decentralized P2P network status (trackers, libp2p, volunteer STUN/TURN/gateways). Refreshes every 15 seconds while this page is open.</p>
         <div id="db-live-status" class="db-live-status">
           <div class="db-live-grid">
             <div class="db-live-card">
@@ -883,7 +883,7 @@
         <div class="faq-item">
           <button class="faq-question">Does StreamPal host any content?</button>
           <div class="faq-answer">
-            <p>No. StreamPal does not host, store, or upload any video files. All content is provided by third-party embed servers or volunteer P2P providers via the DBlockbuster network. If you have a copyright concern, please contact the respective file provider or submit a report through the DBlockbuster admin dashboard.</p>
+            <p>No. StreamPal is an independent website that does not host, store, or upload any video files. All content is provided by third-party embed servers or volunteer P2P providers on the decentralized DBlockbuster network. You have full user-side moderation controls on the Moderation page (blocking providers, hiding titles/keywords, blocking nodes, and submitting P2P reports).</p>
           </div>
         </div>
         <div class="faq-item">

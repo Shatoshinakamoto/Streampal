@@ -135,7 +135,7 @@ describe('Gateway basics', () => {
       send() {}
       close() {}
     };
-    await expect(hub.connect()).rejects.toThrow('No tracker or gateway could be reached');
+    await expect(hub.connect()).rejects.toThrow(/No tracker.*could be reached/);
     global.WebSocket = OrigWS;
   });
 });

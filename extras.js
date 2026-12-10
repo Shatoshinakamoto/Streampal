@@ -43,6 +43,44 @@
     };
   }
 
+  // ===== decentralized user-side moderation helpers =====
+  var TRUSTED_MODS_KEY = 'streampal-trusted-moderators'; // { fingerprint: { name, addedAt } }
+  var COMMUNITY_BLOCKS_KEY = 'streampal-community-blocks'; // { peerId: { reason, issuer, at } }
+
+  function trustedModerators() { return readJSON(TRUSTED_MODS_KEY, {}); }
+  function communityBlocks() { return readJSON(COMMUNITY_BLOCKS_KEY, {}); }
+
+  function applyDecentralizedRecords(records) {
+    if (!Array.isArray(records) || !records.length) return 0;
+    var trusted = trustedModerators();
+    var trustedCount = Object.keys(trusted).length;
+    var blocks = communityBlocks();
+    var added = 0;
+    records.forEach(function (rec) {
+      if (!rec || !rec.type || !rec.target) return;
+      // If user configured trusted moderators, only accept records from them
+      if (trustedCount > 0 && rec.issuerFingerprint && !trusted[rec.issuerFingerprint]) return;
+      if (rec.type === 'ban-peer') {
+        blocks[rec.target] = { reason: rec.reason || 'Flagged by moderator', issuer: rec.issuerFingerprint || 'network', at: rec.createdAt || Date.now() };
+        added++;
+      } else if (rec.type === 'unban-peer') {
+        delete blocks[rec.target];
+      } else if (rec.type === 'block-content') {
+        var parts = String(rec.target).split(':');
+        if (parts.length >= 2) window.hideTitle(parts[1], parts[0], rec.reason || rec.target);
+      } else if (rec.type === 'flag-node' && window.DBBNetwork && typeof window.DBBNetwork.blockNode === 'function') {
+        window.DBBNetwork.blockNode(rec.target, rec.reason || 'Flagged by moderator');
+      }
+    });
+    writeJSON(COMMUNITY_BLOCKS_KEY, blocks);
+    return added;
+  }
+
+  window.isProviderCommunityBlocked = function (peerId) {
+    return !!(peerId && communityBlocks()[peerId]);
+  };
+  window.applyDecentralizedModerationRecords = applyDecentralizedRecords;
+
   // ===== moderation page =====
   function row(main, sub, btns) {
     return '<div class="mod-row"><div class="grow">' + main + (sub ? '<small>' + sub + '</small>' : '') + '</div>' + (btns || '') + '</div>';
@@ -59,14 +97,51 @@
     var hidden = hiddenTitles();
     var hKeys = Object.keys(hidden);
     var kws = keywords();
+    var policy = window.DBBNetwork && typeof window.DBBNetwork.getModerationPolicy === 'function'
+      ? window.DBBNetwork.getModerationPolicy()
+      : { minTrustScore: 0, enforceCommunityBlocks: true, autoBlockOnReport: false };
+    var blockedNodes = window.DBBNetwork && typeof window.DBBNetwork.getBlockedNodes === 'function'
+      ? window.DBBNetwork.getBlockedNodes()
+      : {};
+    var bnUrls = Object.keys(blockedNodes);
+    var mods = trustedModerators();
+    var modFps = Object.keys(mods);
+    var commBlocks = communityBlocks();
+    var commCount = Object.keys(commBlocks).length;
 
     var html = '';
+    html += '<div class="mod-card"><h2>User moderation policy</h2>' +
+      '<p class="mod-empty">Streampal is independent of DBlockbuster and gives you full client-side control over which providers, content, and STUN/TURN/gateway nodes your browser uses.</p>' +
+      '<form class="mod-form" data-form="policy" style="flex-wrap:wrap;gap:10px;align-items:center;">' +
+      '<label style="display:flex;align-items:center;gap:6px;">Min trust score (0-100): <input name="minTrustScore" type="number" min="0" max="100" value="' + esc(policy.minTrustScore) + '" style="width:72px;"></label>' +
+      '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="enforceCommunityBlocks"' + (policy.enforceCommunityBlocks ? ' checked' : '') + '> Enforce synced community blocks (' + commCount + ')</label>' +
+      '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="autoBlockOnReport"' + (policy.autoBlockOnReport ? ' checked' : '') + '> Auto-block provider when reported</label>' +
+      '<button class="mod-btn" type="submit">Save policy</button></form></div>';
+
     html += '<div class="mod-card"><h2>Blocked providers (' + bIds.length + ')</h2>' +
       (bIds.length ? bIds.map(function (id) {
         return row('<code>' + esc(id) + '</code>', esc(blocked[id].reason || '') + ' &middot; ' + new Date(blocked[id].blockedAt).toLocaleString(),
           '<button class="mod-btn" data-act="unblock" data-id="' + esc(id) + '">Unblock</button>');
       }).join('') : '<div class="mod-empty">No blocked providers.</div>') +
       '<form class="mod-form" data-form="block"><input name="id" placeholder="Provider ID to block" required><input name="reason" placeholder="Reason (optional)"><button class="mod-btn" type="submit">Block</button></form></div>';
+
+    html += '<div class="mod-card"><h2>Blocked infrastructure nodes (' + bnUrls.length + ')</h2>' +
+      '<p class="mod-empty">Block specific volunteer gateway, STUN, or TURN server URLs on this device.</p>' +
+      (bnUrls.length ? bnUrls.map(function (url) {
+        return row('<code>' + esc(url) + '</code>', esc(blockedNodes[url].reason || '') + ' &middot; ' + new Date(blockedNodes[url].blockedAt).toLocaleString(),
+          '<button class="mod-btn" data-act="unblock-node" data-id="' + esc(url) + '">Unblock</button>');
+      }).join('') : '<div class="mod-empty">No blocked gateways, STUN, or TURN nodes.</div>') +
+      '<form class="mod-form" data-form="block-node"><input name="url" placeholder="wss://, stun:, or turn: URL to block" required><input name="reason" placeholder="Reason (optional)"><button class="mod-btn" type="submit">Block node</button></form></div>';
+
+    html += '<div class="mod-card"><h2>Trusted moderators &amp; P2P sync (' + modFps.length + ')</h2>' +
+      '<p class="mod-empty">Optionally subscribe to trusted moderator fingerprints (from DBlockbuster nodes) and sync signed moderation lists peer-to-peer.</p>' +
+      (modFps.length ? modFps.map(function (fp) {
+        return row('<code>' + esc(fp) + '</code> &middot; ' + esc(mods[fp].name || 'Moderator'), new Date(mods[fp].addedAt).toLocaleString(),
+          '<button class="mod-btn" data-act="rm-mod" data-id="' + esc(fp) + '">Remove</button>');
+      }).join('') : '<div class="mod-empty">No specific moderators pinned (synced community blocks apply when enabled).</div>') +
+      '<form class="mod-form" data-form="add-mod"><input name="fingerprint" placeholder="Moderator fingerprint (16-char hex)" required><input name="name" placeholder="Label (optional)"><button class="mod-btn" type="submit">Trust moderator</button></form>' +
+      '<div class="mod-form"><button class="mod-btn" data-act="sync-p2p-mod">Sync moderation from P2P peers</button>' +
+      (commCount ? '<button class="mod-btn danger" data-act="clear-comm-blocks">Clear synced blocks (' + commCount + ')</button>' : '') + '</div></div>';
 
     html += '<div class="mod-card"><h2>Provider feedback (' + rIds.length + ')</h2>' +
       (rIds.length ? rIds.map(function (id) {
@@ -88,28 +163,42 @@
     html += '<div class="mod-card"><h2>Report history (' + reports.length + ')</h2>' +
       (reports.length ? reports.slice(0, 50).map(function (r) {
         return row(esc(r.reason) + (r.providerId ? ' &middot; provider <code>' + esc(String(r.providerId).slice(0, 12)) + '</code>' : '') + (r.id ? ' &middot; ' + esc(r.type) + ' #' + esc(r.id) : ''),
-          new Date(r.at).toLocaleString() + (r.sentToNetwork ? ' &middot; sent to network' : ' &middot; local only') + (r.details ? ' &middot; ' + esc(r.details) : ''));
+          new Date(r.at).toLocaleString() + (r.sentToNetwork ? ' &middot; shared with P2P network' : ' &middot; local only') + (r.details ? ' &middot; ' + esc(r.details) : ''));
       }).join('') + '<div class="mod-form"><button class="mod-btn danger" data-act="clear-reports">Clear report history</button></div>' : '<div class="mod-empty">No reports yet. Reports you send from the player or a title page are logged here.</div>') + '</div>';
 
     html += '<div class="mod-card"><h2>Moderation data</h2><div class="mod-form">' +
       '<button class="mod-btn" data-act="export-mod">Export moderation settings</button>' +
-      '<label class="mod-btn">Import<input type="file" accept="application/json,.json" data-act="import-mod" hidden></label></div></div>';
+      '<label class="mod-btn">Import (Streampal or DBlockbuster policy)<input type="file" accept="application/json,.json" data-act="import-mod" hidden></label></div></div>';
 
     root.innerHTML = html;
   };
 
   function modExport() {
-    return { app: 'streampal', kind: 'moderation', version: 1, exportedAt: new Date().toISOString(),
-      blockedProviders: getBlockedProviders(), providerRatings: getProviderRatings(), hiddenTitles: hiddenTitles(), blockedKeywords: keywords(), reportLog: readJSON('streampal-report-log', []) };
+    return { app: 'streampal', kind: 'moderation', version: 2, exportedAt: new Date().toISOString(),
+      blockedProviders: getBlockedProviders(), providerRatings: getProviderRatings(), hiddenTitles: hiddenTitles(), blockedKeywords: keywords(), reportLog: readJSON('streampal-report-log', []),
+      blockedNodes: window.DBBNetwork && window.DBBNetwork.getBlockedNodes ? window.DBBNetwork.getBlockedNodes() : {},
+      trustedModerators: trustedModerators(), communityBlocks: communityBlocks(),
+      policy: window.DBBNetwork && window.DBBNetwork.getModerationPolicy ? window.DBBNetwork.getModerationPolicy() : null };
   }
   function modImport(o) {
     if (!o || typeof o !== 'object') return false;
+    // Support importing a DBlockbuster decentralized moderation policy directly
+    if (o.app === 'dblockbuster' && o.kind === 'decentralized-moderation-policy' && Array.isArray(o.records)) {
+      applyDecentralizedRecords(o.records);
+      return true;
+    }
     var m = o.moderation || o;
     if (m.blockedProviders) saveBlockedProviders(Object.assign({}, getBlockedProviders(), m.blockedProviders));
     if (m.providerRatings) writeJSON('streampal-provider-ratings', Object.assign({}, getProviderRatings(), m.providerRatings));
     if (m.hiddenTitles) writeJSON(HIDDEN_KEY, Object.assign({}, hiddenTitles(), m.hiddenTitles));
     if (m.blockedKeywords) writeJSON(KEYWORDS_KEY, Array.from(new Set(keywords().concat(m.blockedKeywords))));
     if (m.reportLog) writeJSON('streampal-report-log', (m.reportLog.concat(readJSON('streampal-report-log', []))).slice(0, 200));
+    if (m.blockedNodes && window.DBBNetwork && window.DBBNetwork.blockNode) {
+      Object.keys(m.blockedNodes).forEach(function (u) { window.DBBNetwork.blockNode(u, m.blockedNodes[u].reason); });
+    }
+    if (m.trustedModerators) writeJSON(TRUSTED_MODS_KEY, Object.assign({}, trustedModerators(), m.trustedModerators));
+    if (m.communityBlocks) writeJSON(COMMUNITY_BLOCKS_KEY, Object.assign({}, communityBlocks(), m.communityBlocks));
+    if (m.policy && window.DBBNetwork && window.DBBNetwork.saveModerationPolicy) window.DBBNetwork.saveModerationPolicy(m.policy);
     return true;
   }
 
@@ -119,6 +208,19 @@
     var act = b.dataset.act, id = b.dataset.id;
     if (act === 'unblock') unblockProvider(id);
     else if (act === 'block-bad') blockProvider(id, 'Rated bad');
+    else if (act === 'unblock-node') { if (window.DBBNetwork && window.DBBNetwork.unblockNode) window.DBBNetwork.unblockNode(id); }
+    else if (act === 'rm-mod') { var tm = trustedModerators(); delete tm[id]; writeJSON(TRUSTED_MODS_KEY, tm); }
+    else if (act === 'clear-comm-blocks') localStorage.removeItem(COMMUNITY_BLOCKS_KEY);
+    else if (act === 'sync-p2p-mod') {
+      if (window.DBBNetwork && typeof window.DBBNetwork.syncModeration === 'function') {
+        window.DBBNetwork.syncModeration(0).then(function (recs) {
+          var n = applyDecentralizedRecords(recs);
+          showToast('Synced ' + recs.length + ' P2P moderation record(s) (' + n + ' applied)');
+          window.renderModeration();
+        });
+      }
+      return;
+    }
     else if (act === 'clear-rating') { var r = getProviderRatings(); delete r[id]; writeJSON('streampal-provider-ratings', r); }
     else if (act === 'unhide') { var h = hiddenTitles(); delete h[id]; writeJSON(HIDDEN_KEY, h); }
     else if (act === 'rm-keyword') { var k = keywords(); k.splice(parseInt(id, 10), 1); writeJSON(KEYWORDS_KEY, k); }
@@ -136,7 +238,24 @@
     if (!f) return;
     e.preventDefault();
     var d = new FormData(f), kind = f.dataset.form;
+    if (kind === 'policy' && window.DBBNetwork && window.DBBNetwork.saveModerationPolicy) {
+      window.DBBNetwork.saveModerationPolicy({
+        minTrustScore: parseInt(d.get('minTrustScore'), 10) || 0,
+        enforceCommunityBlocks: !!f.querySelector('[name="enforceCommunityBlocks"]').checked,
+        autoBlockOnReport: !!f.querySelector('[name="autoBlockOnReport"]').checked
+      });
+      showToast('Moderation policy saved');
+    }
     if (kind === 'block') blockProvider(String(d.get('id')).trim(), String(d.get('reason') || '').trim() || 'Blocked manually');
+    if (kind === 'block-node' && window.DBBNetwork && window.DBBNetwork.blockNode) {
+      window.DBBNetwork.blockNode(String(d.get('url')).trim(), String(d.get('reason') || '').trim() || 'Blocked manually');
+    }
+    if (kind === 'add-mod') {
+      var fp = String(d.get('fingerprint')).trim();
+      var tm = trustedModerators();
+      tm[fp] = { name: String(d.get('name') || '').trim() || 'Trusted Moderator', addedAt: Date.now() };
+      writeJSON(TRUSTED_MODS_KEY, tm);
+    }
     if (kind === 'hide') hideTitle(parseInt(d.get('id'), 10), d.get('type'), '');
     if (kind === 'keyword') { var k = keywords(); k.push(String(d.get('word')).trim()); writeJSON(KEYWORDS_KEY, k); }
     window.renderModeration(); updateBlockedList();
