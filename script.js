@@ -1674,17 +1674,7 @@ function rateProvider(providerId, positive) {
   var ratings = getProviderRatings();
   ratings[providerId] = { positive: positive, ratedAt: Date.now() };
   localStorage.setItem('streampal-provider-ratings', JSON.stringify(ratings));
-
-  if (dblockbusterState.connected && dblockbusterState.ws) {
-    try {
-      dblockbusterState.ws.send(JSON.stringify({
-        type: 'provider-rating',
-        providerId: providerId,
-        positive: positive
-      }));
-    } catch (e) {}
-  }
-
+  // SECURITY: mesh mode has no fixed gateway socket; keep ratings local-only.
   showToast(positive ? 'Thanks for the feedback!' : 'Thanks — we\'ll note that');
 }
 
@@ -1804,8 +1794,8 @@ async function loadPersonalizedRecommendations() {
 var _availableContent = {};
 
 function requestAvailableContent() {
-  if (!dblockbusterState.connected || !dblockbusterState.ws) return;
-  dblockbusterState.ws.send(JSON.stringify({ type: 'content-list' }));
+  // Mesh mode has no fixed gateway content-list API; availability is discovered per title.
+  if (!dblockbusterState.connected) return;
 }
 
 function handleContentList(msg) {
@@ -1851,60 +1841,18 @@ function generateRoomId() {
 }
 
 function createWatchParty() {
-  if (!dblockbusterState.connected) {
-    showToast('Connect to DBlockbuster network first');
-    return;
-  }
-  watchParty.roomId = generateRoomId();
-  watchParty.isHost = true;
-  watchParty.active = true;
-  watchParty.peers = 0;
-
-  dblockbusterState.ws.send(JSON.stringify({
-    type: 'watch-party-create',
-    roomId: watchParty.roomId
-  }));
-
-  updateWatchPartyUI();
-  showWPChat();
-  appendWPSystemMessage('Party created! Code: ' + watchParty.roomId);
-  showToast('Watch party created! Code: ' + watchParty.roomId);
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(watchParty.roomId).catch(function() {});
-  }
+  // Legacy watch-party signaling depended on a fixed gateway WebSocket removed in mesh mode.
+  // SECURITY: fail closed (no implicit external signaling channel) until mesh signaling exists.
+  showToast('Watch party is not available in decentralized mesh mode yet.');
 }
 
 function joinWatchParty(code) {
-  if (!dblockbusterState.connected) {
-    showToast('Connect to DBlockbuster network first');
-    return;
-  }
-  if (!code || code.length < 4) {
-    showToast('Enter a valid party code');
-    return;
-  }
-  watchParty.roomId = code.toUpperCase();
-  watchParty.isHost = false;
-  watchParty.active = true;
-
-  dblockbusterState.ws.send(JSON.stringify({
-    type: 'watch-party-join',
-    roomId: watchParty.roomId
-  }));
-
-  updateWatchPartyUI();
-  showToast('Joining party ' + watchParty.roomId + '...');
+  // Same limitation as createWatchParty; do not imply a working party.
+  showToast('Watch party is not available in decentralized mesh mode yet.');
 }
 
 function leaveWatchParty() {
   if (!watchParty.active) return;
-  if (dblockbusterState.ws && dblockbusterState.ws.readyState === WebSocket.OPEN) {
-    dblockbusterState.ws.send(JSON.stringify({
-      type: 'watch-party-leave',
-      roomId: watchParty.roomId
-    }));
-  }
   watchParty.active = false;
   watchParty.roomId = null;
   watchParty.isHost = false;
@@ -1915,19 +1863,7 @@ function leaveWatchParty() {
 }
 
 function syncPlaybackState() {
-  if (!watchParty.active || !watchParty.isHost) return;
-  var video = document.getElementById('p2p-video');
-  if (!video) return;
-
-  dblockbusterState.ws.send(JSON.stringify({
-    type: 'watch-party-sync',
-    roomId: watchParty.roomId,
-    state: {
-      currentTime: video.currentTime,
-      paused: video.paused,
-      playbackRate: video.playbackRate
-    }
-  }));
+  // No-op: watch-party sync requires a mesh signaling channel.
 }
 
 function handleWatchPartyMessage(msg) {
@@ -2425,15 +2361,16 @@ function renderRecentProviders() {
 // ===== P2P CONTENT SEARCH =====
 
 function searchP2PContent(query) {
-  if (!dblockbusterState.connected || !dblockbusterState.ws) {
+  if (!dblockbusterState.connected) {
     showToast('Connect to DBlockbuster first');
     return;
   }
-
-  dblockbusterState.ws.send(JSON.stringify({
-    type: 'content-search',
-    query: query
-  }));
+  // Mesh mode discovers providers per title via DBBNetwork; no fixed gateway search API.
+  var container = document.getElementById('p2p-search-results');
+  if (container) {
+    container.innerHTML = '<div class="p2p-search-empty">Search is not available in decentralized mesh mode. Open a title to discover providers.</div>';
+    container.classList.remove('hidden');
+  }
 }
 
 function handleP2PSearchResults(msg) {
@@ -3249,16 +3186,8 @@ function sendWPChat() {
   if (!chatInput) return;
   var text = chatInput.value.trim();
   if (!text || !watchParty.active) return;
-  if (!dblockbusterState.ws || dblockbusterState.ws.readyState !== WebSocket.OPEN) return;
-
-  dblockbusterState.ws.send(JSON.stringify({
-    type: 'watch-party-chat',
-    roomId: watchParty.roomId,
-    nickname: getWPNickname(),
-    message: text
-  }));
-
-  appendWPChatMessage(getWPNickname(), text);
+  // Watch-party chat used the removed fixed gateway socket; fail closed in mesh mode.
+  showToast('Watch party chat is not available in decentralized mesh mode yet.');
   chatInput.value = '';
 }
 
@@ -3335,21 +3264,28 @@ function dblockbusterConnect() {
   dblockbusterState.iceMode = iceMode;
 
   if (window.DBBNetwork && typeof window.DBBNetwork.connectNetwork === 'function') {
-    window.DBBNetwork.connectNetwork(iceMode).then(function(stats) {
+    window.DBBNetwork.connectNetwork(iceMode).then(function (stats) {
       dblockbusterState.connected = true;
       dblockbusterState.providers = (stats && stats.peers) || 0;
       dblockbusterState.viewers = 1;
       updateDbStatus('online', 'Connected (Decentralized P2P)');
       updateDbUI();
       showToast('Connected to decentralized DBlockbuster network');
-    }).catch(function() {
-      // Fall back to user-configured gateway URL if one was explicitly set
-      connectLegacyGateway(iceMode);
+      // No fixed-gateway auto-reconnect: mesh retry happens on an explicit click.
+    }).catch(function () {
+      dblockbusterState.connected = false;
+      dblockbusterState.providers = 0;
+      updateDbStatus('offline', 'Mesh unreachable');
+      updateDbUI();
+      showToast('Could not reach the decentralized discovery mesh (trackers/MQTT/libp2p/gateways). Check your connection or add a volunteer gateway.');
+      // SECURITY: a failed mesh must never silently open a legacy gateway socket;
+      // users who want a volunteer gateway add it in Settings -> Gateways and it is
+      // used by the hub for discovery/signaling only.
     });
     return;
   }
 
-  connectLegacyGateway(iceMode);
+  updateDbStatus('offline', 'P2P network library unavailable');
 }
 
 function connectLegacyGateway(iceMode) {
@@ -3427,12 +3363,16 @@ function connectLegacyGateway(iceMode) {
 function dblockbusterDisconnect() {
   clearTimeout(dblockbusterState.reconnectTimer);
   dblockbusterState.reconnectTimer = null;
+  if (window.DBBNetwork && typeof window.DBBNetwork.stop === 'function') {
+    window.DBBNetwork.stop();
+  }
   if (dblockbusterState.ws) {
     dblockbusterState.ws.onclose = null;
     dblockbusterState.ws.close();
   }
   dblockbusterCleanup();
   updateDbStatus('offline', 'Disconnected');
+  updateDbUI();
   showToast('Disconnected from DBlockbuster');
 }
 
@@ -3444,13 +3384,7 @@ function dblockbusterCleanup() {
 }
 
 function scheduleReconnect() {
-  if (dblockbusterState.reconnectTimer) return;
-  dblockbusterState.reconnectTimer = setTimeout(function() {
-    dblockbusterState.reconnectTimer = null;
-    if (!dblockbusterState.connected && currentPage === 'dblockbuster') {
-      dblockbusterConnect();
-    }
-  }, DBLOCKBUSTER_CONFIG.reconnectInterval);
+  // No auto-reconnect to a fixed gateway; user can click Connect to retry mesh.
 }
 
 function updateDbStatus(state, text) {
